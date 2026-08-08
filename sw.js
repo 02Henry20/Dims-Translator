@@ -1,9 +1,9 @@
-const CACHE_NAME = "dims-shell-v3";
+const CACHE_NAME = "dims-shell-v4";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./app.js",
+  "./styles.css?v=20260808-4",
+  "./app.js?v=20260808-4",
   "./translation-core.js",
   "./manifest.webmanifest",
   "./assets/icon-192.png",
