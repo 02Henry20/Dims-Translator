@@ -83,8 +83,10 @@ select:focus-visible,
 .chat-identity {
   display: grid;
   grid-template-columns: 42px 1fr;
+  grid-template-rows: auto auto;
   column-gap: 11px;
   align-items: center;
+  min-height: 42px;
 }
 
 .chat-identity h1 {
@@ -93,6 +95,7 @@ select:focus-visible,
   font-size: 1.25rem;
   font-weight: 600;
   letter-spacing: 0.04em;
+  line-height: 1.08;
 }
 
 .avatar {
@@ -111,11 +114,11 @@ select:focus-visible,
 }
 
 .sync-label {
-  align-self: start;
-  margin-top: 1px;
+  align-self: center;
+  margin: 0;
   color: rgba(255, 255, 255, 0.74);
-  font-size: 0.72rem;
-  line-height: 1.2;
+  font-size: 0.78rem;
+  line-height: 1.25;
 }
 
 .settings-button,
@@ -303,7 +306,9 @@ select:focus-visible,
 
 .delivery-status {
   font-size: 0.72rem;
-  letter-spacing: -0.12em;
+  letter-spacing: -0.3em;
+  transform: scaleX(0.92);
+  transform-origin: right center;
 }
 
 .delivery-status.error {
@@ -401,7 +406,7 @@ select:focus-visible,
   z-index: 4;
   padding: 7px 9px max(8px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
-  background: rgba(245, 240, 230, 0.96);
+  background: rgba(255, 253, 248, 0.98);
   backdrop-filter: blur(14px);
 }
 
@@ -423,6 +428,11 @@ select:focus-visible,
   background: var(--surface);
   line-height: 1.4;
   box-shadow: 0 1px 2px rgba(24, 37, 33, 0.07);
+  scrollbar-width: none;
+}
+
+.composer textarea::-webkit-scrollbar {
+  display: none;
 }
 
 .composer textarea::placeholder {
@@ -448,9 +458,17 @@ select:focus-visible,
   cursor: pointer;
 }
 
+.send-button span {
+  display: block;
+  font-size: 1.7rem;
+  font-weight: 400;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+
 .send-button:disabled {
-  color: #8b9692;
-  background: #d9dedb;
+  color: #9ba5a1;
+  background: transparent;
   box-shadow: none;
   cursor: default;
 }
@@ -666,6 +684,7 @@ select:focus-visible,
 
 .login-form input,
 .settings-section select,
+.settings-section textarea,
 .password-field input {
   width: 100%;
   min-height: 44px;
@@ -674,6 +693,13 @@ select:focus-visible,
   border-radius: 10px;
   color: var(--ink);
   background: #fff;
+}
+
+.settings-section textarea {
+  display: block;
+  min-height: 68px;
+  resize: vertical;
+  line-height: 1.4;
 }
 
 .login-form button,

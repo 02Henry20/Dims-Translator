@@ -7,15 +7,16 @@ DIMS is a private, mobile-first conversation for one English speaker and one Kor
 - Sign into the same Firebase email/password account on both phones.
 - Choose **English** on one phone and **한국어** on the other.
 - Add an OpenAI API key locally on each phone. It is never stored in Firebase.
-- Messages appear in realtime through a Firestore listener. A new message is created once, then updated with its translation; the app never deletes messages.
-- Swipe a message to the right to reply to it.
+- Add a different translation-style preference for the English and Korean sides when needed.
+- Messages appear in realtime through a Firestore listener. A message is stored first, then updated with its translation.
+- Swipe a message to reply. Press and hold one of your own messages to delete it for everyone.
 
 ## Firebase setup
 
 1. In Firebase Authentication, enable the **Email/Password** provider.
 2. Create the shared user in Authentication, then use those credentials on both phones.
 3. Create a Firestore database.
-4. Merge and deploy [`firestore.rules`](./firestore.rules). The included rules allow each authenticated user to read, create, and update only their own DIMS messages, and prohibit deletion.
+4. Merge and deploy [`firestore.rules`](./firestore.rules). The included rules allow the shared authenticated account to read, create, update, and delete its own DIMS messages.
 
 This project uses the Firebase web configuration for `weight-track-app-e0e2c`. If that Firebase project already has other collections, merge the DIMS match block into the existing rules instead of replacing unrelated rules.
 

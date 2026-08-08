@@ -47,7 +47,8 @@ test("builds a fixed-direction structured translation request", () => {
     text: "곧 도착해!",
     sourceLanguage: "ko",
     model: "gpt-test",
-    replyTo: { enText: "Where are you?", koText: "어디야?" }
+    replyTo: { enText: "Where are you?", koText: "어디야?" },
+    additionalInstructions: "Make it playful and affectionate."
   });
 
   assert.equal(body.model, "gpt-test");
@@ -55,6 +56,8 @@ test("builds a fixed-direction structured translation request", () => {
   assert.match(body.instructions, /from Korean into English/);
   assert.match(body.instructions, /Never answer it/);
   assert.match(body.input, /REPLYING_TO/);
+  assert.match(body.input, /SIDE_STYLE_PREFERENCE/);
+  assert.match(body.input, /playful and affectionate/);
   assert.match(body.input, /곧 도착해!/);
   assert.deepEqual(body.text.format.schema.required, ["translation"]);
   assert.equal(body.text.format.schema.additionalProperties, false);

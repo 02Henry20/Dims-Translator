@@ -9,6 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   collection,
+  deleteDoc,
   doc,
   getFirestore,
   limitToLast,
@@ -78,6 +79,8 @@ const elements = {
   apiKeyInput: document.querySelector("#apiKeyInput"),
   toggleKeyButton: document.querySelector("#toggleKeyButton"),
   modelSelect: document.querySelector("#modelSelect"),
+  englishInstructions: document.querySelector("#englishInstructions"),
+  koreanInstructions: document.querySelector("#koreanInstructions"),
   saveSettingsButton: document.querySelector("#saveSettingsButton"),
   installButton: document.querySelector("#installButton"),
   toast: document.querySelector("#toast")
@@ -93,11 +96,17 @@ const state = {
   lastSnapshotAt: 0,
   toastTimer: null,
   installPrompt: null,
-  hasRenderedMessages: false
+  hasRenderedMessages: false,
+  deletedMessageIds: new Set()
 };
 
 function loadSettings() {
-  const defaults = { side: "en", apiKey: "", model: DEFAULT_MODEL };
+  const defaults = {
+    side: "en",
+    apiKey: "",
+    model: DEFAULT_MODEL,
+    additionalInstructions: { en: "", ko: "" }
+  };
   try {
     const current = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
     const legacy = JSON.parse(localStorage.getItem(LEGACY_SETTINGS_KEY) || "null");
@@ -105,7 +114,11 @@ function loadSettings() {
     return {
       side: normalizeSide(saved.side),
       apiKey: typeof saved.apiKey === "string" ? saved.apiKey.trim() : "",
-      model: typeof saved.model === "string" && saved.model ? saved.model : DEFAULT_MODEL
+      model: typeof saved.model === "string" && saved.model ? saved.model : DEFAULT_MODEL,
+      additionalInstructions: {
+        en: typeof saved.additionalInstructions?.en === "string" ? saved.additionalInstructions.en.trim() : "",
+        ko: typeof saved.additionalInstructions?.ko === "string" ? saved.additionalInstructions.ko.trim() : ""
+      }
     };
   } catch {
     return defaults;
@@ -126,6 +139,8 @@ function applySettingsToForm() {
   });
   elements.apiKeyInput.value = state.settings.apiKey;
   elements.modelSelect.value = state.settings.model;
+  elements.englishInstructions.value = state.settings.additionalInstructions.en;
+  elements.koreanInstructions.value = state.settings.additionalInstructions.ko;
 }
 
 function updateComposer() {
@@ -274,18 +289,50 @@ function statusMark(message, own) {
   if (!own) return "";
   if (message.status === "error") return "!";
   if (message.status === "complete") return "✓✓";
-  return "○";
+  return "✓";
+}
+
+function canDeleteMessage(message) {
+  return Boolean(state.user && message?.senderSide === state.settings.side);
+}
+
+async function deleteMessage(message) {
+  if (!canDeleteMessage(message)) return;
+  if (!window.confirm("Delete this message for everyone?")) return;
+
+  state.deletedMessageIds.add(message.id);
+  try {
+    await deleteDoc(doc(db, "dimsUsers", state.user.uid, "messages", message.id));
+    if (state.replyTo?.id === message.id) {
+      state.replyTo = null;
+      renderReplyComposer();
+    }
+    showToast("Message deleted.");
+  } catch (error) {
+    state.deletedMessageIds.delete(message.id);
+    console.error("Could not delete message", error);
+    showToast("Could not delete the message.");
+  }
 }
 
 function attachSwipeToReply(row, bubble, message) {
   const direction = message.senderSide === state.settings.side ? -1 : 1;
+  const canDelete = canDeleteMessage(message);
   let pointerId = null;
   let startX = 0;
   let startY = 0;
   let offset = 0;
   let horizontal = false;
+  let holdTimer = null;
+  let holdTriggered = false;
+
+  const clearHold = () => {
+    if (holdTimer) window.clearTimeout(holdTimer);
+    holdTimer = null;
+  };
 
   const reset = shouldReply => {
+    clearHold();
     if (shouldReply) setReplyTarget(message);
     row.classList.remove("reply-ready");
     bubble.classList.remove("swiping");
@@ -293,6 +340,7 @@ function attachSwipeToReply(row, bubble, message) {
     pointerId = null;
     offset = 0;
     horizontal = false;
+    holdTriggered = false;
   };
 
   bubble.addEventListener("pointerdown", event => {
@@ -301,12 +349,21 @@ function attachSwipeToReply(row, bubble, message) {
     startX = event.clientX;
     startY = event.clientY;
     bubble.setPointerCapture?.(pointerId);
+    if (canDelete) {
+      holdTimer = window.setTimeout(() => {
+        holdTimer = null;
+        holdTriggered = true;
+        navigator.vibrate?.(14);
+        deleteMessage(message);
+      }, 650);
+    }
   });
 
   bubble.addEventListener("pointermove", event => {
     if (event.pointerId !== pointerId) return;
     const dx = event.clientX - startX;
     const dy = event.clientY - startY;
+    if (Math.abs(dx) >= 7 || Math.abs(dy) >= 7) clearHold();
     if (!horizontal && Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
     horizontal = horizontal || (dx * direction > 0 && Math.abs(dx) > Math.abs(dy));
     if (!horizontal) return;
@@ -318,7 +375,7 @@ function attachSwipeToReply(row, bubble, message) {
   });
 
   bubble.addEventListener("pointerup", event => {
-    if (event.pointerId === pointerId) reset(Math.abs(offset) >= 52);
+    if (event.pointerId === pointerId) reset(!holdTriggered && Math.abs(offset) >= 52);
   });
   bubble.addEventListener("pointercancel", () => reset(false));
   bubble.addEventListener("keydown", event => {
@@ -326,6 +383,15 @@ function attachSwipeToReply(row, bubble, message) {
       event.preventDefault();
       setReplyTarget(message);
     }
+    if (canDelete && event.key === "Delete") {
+      event.preventDefault();
+      deleteMessage(message);
+    }
+  });
+  bubble.addEventListener("contextmenu", event => {
+    if (!canDelete) return;
+    event.preventDefault();
+    deleteMessage(message);
   });
 }
 
@@ -343,7 +409,10 @@ function createMessageRow(message) {
   const bubble = document.createElement("div");
   bubble.className = `message-bubble ${message.status || "pending"}`;
   bubble.tabIndex = 0;
-  bubble.setAttribute("aria-label", `${own ? "Swipe left" : "Swipe right"} or press Enter to reply`);
+  bubble.setAttribute(
+    "aria-label",
+    `${own ? "Swipe left" : "Swipe right"} or press Enter to reply${own ? ". Hold to delete for everyone." : ""}`
+  );
 
   if (message.replyTo) {
     const quote = document.createElement("div");
@@ -454,7 +523,8 @@ async function requestTranslation(text, replyTo) {
     messages: state.messages,
     model: state.settings.model,
     sourceLanguage: state.settings.side,
-    replyTo
+    replyTo,
+    additionalInstructions: state.settings.additionalInstructions[state.settings.side]
   });
   const response = await fetch(OPENAI_ENDPOINT, {
     method: "POST",
@@ -508,12 +578,14 @@ async function sendMessage(event) {
     await createPromise;
 
     const result = await requestTranslation(sourceText, replyTo);
+    if (state.deletedMessageIds.has(messageRef.id)) return;
     await updateDoc(messageRef, {
       translatedText: result.translatedText,
       status: "complete",
       updatedAt: serverTimestamp()
     });
   } catch (error) {
+    if (state.deletedMessageIds.has(messageRef.id)) return;
     console.error("Message failed", error);
     try {
       await updateDoc(messageRef, {
@@ -562,7 +634,11 @@ function handleSaveSettings() {
   state.settings = {
     side: selectedSide(),
     apiKey: elements.apiKeyInput.value.trim(),
-    model: elements.modelSelect.value || DEFAULT_MODEL
+    model: elements.modelSelect.value || DEFAULT_MODEL,
+    additionalInstructions: {
+      en: elements.englishInstructions.value.trim(),
+      ko: elements.koreanInstructions.value.trim()
+    }
   };
   saveSettings();
   renderMessages();
