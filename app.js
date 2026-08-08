@@ -703,6 +703,9 @@ onAuthStateChanged(auth, user => {
 window.setInterval(updateSyncLabel, 500);
 
 if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    window.location.reload();
+  });
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(error => {
       console.warn("Service worker registration failed", error);
