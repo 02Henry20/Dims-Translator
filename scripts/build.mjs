@@ -11,7 +11,8 @@ const files = [
   "translation-core.js",
   "manifest.webmanifest",
   "sw.js",
-  "assets"
+  "assets",
+  "server"
 ];
 
 await rm(output, { recursive: true, force: true });

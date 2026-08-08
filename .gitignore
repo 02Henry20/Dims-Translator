@@ -3,5 +3,6 @@ graphify-out/
 .ai-tooling/
 .serena/
 *.log
+*.tar.gz
 .DS_Store
 Thumbs.db
