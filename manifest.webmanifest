@@ -1,0 +1,28 @@
+{
+  "name": "DIMS — Korean & English Translator",
+  "short_name": "DIMS",
+  "description": "A thoughtful Korean and English conversation translator.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#f4efe6",
+  "background_color": "#f4efe6",
+  "categories": ["utilities", "productivity", "travel"],
+  "lang": "en",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

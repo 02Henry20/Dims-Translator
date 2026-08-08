@@ -1,0 +1,7 @@
+dist/
+graphify-out/
+.ai-tooling/
+.serena/
+*.log
+.DS_Store
+Thumbs.db
