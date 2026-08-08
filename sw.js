@@ -1,4 +1,4 @@
-const CACHE_NAME = "dims-shell-v1";
+const CACHE_NAME = "dims-shell-v2";
 const STATIC_ASSETS = [
   "./",
   "./index.html",

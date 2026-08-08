@@ -1,15 +1,23 @@
 # DIMS
 
-DIMS is a mobile-first Korean ↔ English conversation translator. It detects the language of each message, translates into the other language with OpenAI, and preserves conversational tone, politeness, and nuance.
+DIMS is a private, mobile-first conversation for one English speaker and one Korean speaker. Both phones share the same messages while each person writes and reads in their own language.
 
-## Features
+## How it works
 
-- Automatic Korean/English detection
-- Context-aware translation using a small window of recent turns
-- Color-coded originals and translations
-- Copy, text-to-speech, marking, and a full-screen handoff view
-- Optional on-device conversation history
-- Installable PWA with an offline app shell
+- Sign into the same Firebase email/password account on both phones.
+- Choose **English** on one phone and **한국어** on the other.
+- Add an OpenAI API key locally on each phone. It is never stored in Firebase.
+- Messages appear in realtime through a Firestore listener. A new message is created once, then updated with its translation; the app never deletes messages.
+- Swipe a message to the right to reply to it.
+
+## Firebase setup
+
+1. In Firebase Authentication, enable the **Email/Password** provider.
+2. Create the shared user in Authentication, then use those credentials on both phones.
+3. Create a Firestore database.
+4. Merge and deploy [`firestore.rules`](./firestore.rules). The included rules allow each authenticated user to read, create, and update only their own DIMS messages, and prohibit deletion.
+
+This project uses the Firebase web configuration for `weight-track-app-e0e2c`. If that Firebase project already has other collections, merge the DIMS match block into the existing rules instead of replacing unrelated rules.
 
 ## Run locally
 
@@ -17,14 +25,16 @@ DIMS is a mobile-first Korean ↔ English conversation translator. It detects th
 npm run dev
 ```
 
-Then open `http://127.0.0.1:8080`.
+Open `http://127.0.0.1:8080`. Firebase Auth requires this host to be present in Authentication → Settings → Authorized domains.
 
-## Validate
+## Validate and build
 
 ```powershell
 npm run check
 ```
 
-## API key note
+The production-ready static output is written to `dist/`.
 
-This personal browser-only app stores the key in the current browser's local storage and sends requests directly to OpenAI. The key is never committed to this repository. OpenAI recommends keeping API keys on a backend rather than in client-side apps; use a dedicated, budget-limited key and remove it from shared or lost devices.
+## OpenAI key note
+
+This is a client-only personal app, so the OpenAI key is sent directly from the browser and saved only in that device's local storage. For a public or untrusted deployment, put the OpenAI request behind a server you control so users cannot inspect or reuse the key.

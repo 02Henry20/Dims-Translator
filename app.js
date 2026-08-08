@@ -1,73 +1,114 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import {
+  browserLocalPersistence,
+  getAuth,
+  onAuthStateChanged,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signOut
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import {
+  collection,
+  doc,
+  getFirestore,
+  limitToLast,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {
   DEFAULT_MODEL,
   buildTranslationRequest,
-  detectLocalLanguage,
   getApiErrorMessage,
-  parseTranslationResponse
+  messageTextForSide,
+  normalizeSide,
+  parseTranslationResponse,
+  replyTextForSide
 } from "./translation-core.js";
 
-const SETTINGS_KEY = "dims.settings.v1";
-const HISTORY_KEY = "dims.history.v1";
-const API_URL = "https://api.openai.com/v1/responses";
+const firebaseConfig = {
+  apiKey: "AIzaSyCJHwDxf-IZYu08gUkMk5HIns1jHKrLA3w",
+  authDomain: "weight-track-app-e0e2c.firebaseapp.com",
+  projectId: "weight-track-app-e0e2c",
+  storageBucket: "weight-track-app-e0e2c.firebasestorage.app",
+  messagingSenderId: "511648794081",
+  appId: "1:511648794081:web:76f53d64259bbef23cbea0"
+};
 
-const defaults = {
-  apiKey: "",
-  model: DEFAULT_MODEL,
-  saveHistory: true
+const SETTINGS_KEY = "dims.settings.v2";
+const LEGACY_SETTINGS_KEY = "dims.settings.v1";
+const OPENAI_ENDPOINT = "https://api.openai.com/v1/responses";
+const SIDE_LABELS = { en: "English", ko: "한국어" };
+
+const firebaseApp = initializeApp(firebaseConfig);
+const auth = getAuth(firebaseApp);
+const db = getFirestore(firebaseApp);
+
+const elements = {
+  syncLabel: document.querySelector("#syncLabel"),
+  chat: document.querySelector("#chat"),
+  connectionGate: document.querySelector("#connectionGate"),
+  openConnectionButton: document.querySelector("#openConnectionButton"),
+  emptyChat: document.querySelector("#emptyChat"),
+  messageList: document.querySelector("#messageList"),
+  composerForm: document.querySelector("#composerForm"),
+  messageInput: document.querySelector("#messageInput"),
+  sendButton: document.querySelector("#sendButton"),
+  replyComposer: document.querySelector("#replyComposer"),
+  replyComposerLabel: document.querySelector("#replyComposerLabel"),
+  replyComposerText: document.querySelector("#replyComposerText"),
+  cancelReplyButton: document.querySelector("#cancelReplyButton"),
+  settingsButton: document.querySelector("#settingsButton"),
+  settingsBackdrop: document.querySelector("#settingsBackdrop"),
+  settingsSheet: document.querySelector("#settingsSheet"),
+  closeSettingsButton: document.querySelector("#closeSettingsButton"),
+  sideInputs: [...document.querySelectorAll('input[name="side"]')],
+  accountState: document.querySelector("#accountState"),
+  loginForm: document.querySelector("#loginForm"),
+  emailInput: document.querySelector("#emailInput"),
+  passwordInput: document.querySelector("#passwordInput"),
+  loginButton: document.querySelector("#loginButton"),
+  loginMessage: document.querySelector("#loginMessage"),
+  signedInRow: document.querySelector("#signedInRow"),
+  signedInEmail: document.querySelector("#signedInEmail"),
+  signOutButton: document.querySelector("#signOutButton"),
+  apiKeyInput: document.querySelector("#apiKeyInput"),
+  toggleKeyButton: document.querySelector("#toggleKeyButton"),
+  modelSelect: document.querySelector("#modelSelect"),
+  saveSettingsButton: document.querySelector("#saveSettingsButton"),
+  installButton: document.querySelector("#installButton"),
+  toast: document.querySelector("#toast")
 };
 
 const state = {
-  settings: loadJson(SETTINGS_KEY, defaults),
+  settings: loadSettings(),
+  user: null,
   messages: [],
+  unsubscribeMessages: null,
   sending: false,
+  replyTo: null,
+  lastSnapshotAt: 0,
   toastTimer: null,
   installPrompt: null,
-  presentationMessage: null,
-  recognition: null
+  hasRenderedMessages: false
 };
 
-state.settings = { ...defaults, ...state.settings };
-state.messages = state.settings.saveHistory ? loadJson(HISTORY_KEY, []) : [];
-if (!Array.isArray(state.messages)) state.messages = [];
-
-const elements = {
-  topbar: document.querySelector(".topbar"),
-  conversation: document.getElementById("conversation"),
-  welcome: document.getElementById("welcome"),
-  messageList: document.getElementById("messageList"),
-  connectionPill: document.getElementById("connectionPill"),
-  connectionLabel: document.getElementById("connectionLabel"),
-  settingsButton: document.getElementById("settingsButton"),
-  composerForm: document.getElementById("composerForm"),
-  messageInput: document.getElementById("messageInput"),
-  sendButton: document.getElementById("sendButton"),
-  detectedLanguage: document.getElementById("detectedLanguage"),
-  micButton: document.getElementById("micButton"),
-  settingsBackdrop: document.getElementById("settingsBackdrop"),
-  settingsSheet: document.getElementById("settingsSheet"),
-  closeSettingsButton: document.getElementById("closeSettingsButton"),
-  settingsForm: document.getElementById("settingsForm"),
-  apiKeyInput: document.getElementById("apiKeyInput"),
-  toggleKeyButton: document.getElementById("toggleKeyButton"),
-  modelSelect: document.getElementById("modelSelect"),
-  saveHistoryToggle: document.getElementById("saveHistoryToggle"),
-  clearConversationButton: document.getElementById("clearConversationButton"),
-  removeKeyButton: document.getElementById("removeKeyButton"),
-  installButton: document.getElementById("installButton"),
-  presentation: document.getElementById("presentation"),
-  presentationLanguage: document.getElementById("presentationLanguage"),
-  presentationText: document.getElementById("presentationText"),
-  presentationSpeakButton: document.getElementById("presentationSpeakButton"),
-  closePresentationButton: document.getElementById("closePresentationButton"),
-  toast: document.getElementById("toast")
-};
-
-function loadJson(key, fallback) {
+function loadSettings() {
+  const defaults = { side: "en", apiKey: "", model: DEFAULT_MODEL };
   try {
-    const value = localStorage.getItem(key);
-    return value ? JSON.parse(value) : structuredClone(fallback);
+    const current = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_SETTINGS_KEY) || "null");
+    const saved = current || legacy || {};
+    return {
+      side: normalizeSide(saved.side),
+      apiKey: typeof saved.apiKey === "string" ? saved.apiKey.trim() : "",
+      model: typeof saved.model === "string" && saved.model ? saved.model : DEFAULT_MODEL
+    };
   } catch {
-    return structuredClone(fallback);
+    return defaults;
   }
 }
 
@@ -75,175 +116,353 @@ function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
 }
 
-function persistHistory() {
-  if (state.settings.saveHistory) {
-    const completed = state.messages.filter(message => message.status === "complete").slice(-100);
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(completed));
-  } else {
-    localStorage.removeItem(HISTORY_KEY);
-  }
+function selectedSide() {
+  return normalizeSide(elements.sideInputs.find(input => input.checked)?.value);
 }
 
-function uid() {
-  return globalThis.crypto?.randomUUID?.() || `message-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+function applySettingsToForm() {
+  elements.sideInputs.forEach(input => {
+    input.checked = input.value === state.settings.side;
+  });
+  elements.apiKeyInput.value = state.settings.apiKey;
+  elements.modelSelect.value = state.settings.model;
 }
 
-function languageName(language) {
-  return language === "ko" ? "Korean · 한국어" : "English · 영어";
+function updateComposer() {
+  const sideName = state.settings.side === "ko" ? "한국어 메시지" : "Message in English";
+  elements.messageInput.placeholder = state.user ? sideName : "Connect to start chatting";
+  elements.messageInput.lang = state.settings.side;
+  elements.messageInput.disabled = !state.user;
+  elements.sendButton.disabled = !state.user || state.sending || !elements.messageInput.value.trim();
+  autoSizeComposer();
 }
 
-function formatTime(value) {
-  try {
-    return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value));
-  } catch {
-    return "Now";
-  }
-}
-
-function setConnection(mode, label) {
-  elements.connectionPill.className = `connection-pill ${mode || ""}`.trim();
-  elements.connectionLabel.textContent = label;
-}
-
-function updateConnectionStatus() {
-  if (!navigator.onLine) return setConnection("error", "Offline");
-  if (state.sending) return setConnection("working", "Translating");
-  if (state.settings.apiKey) return setConnection("ready", "Ready");
-  setConnection("", "Add API key");
-}
-
-function updateComposerState() {
-  const text = elements.messageInput.value.trim();
-  elements.sendButton.disabled = !text || state.sending;
-  elements.sendButton.classList.toggle("loading", state.sending);
-
-  const detected = detectLocalLanguage(text);
-  elements.detectedLanguage.className = "detected-language";
-  const label = elements.detectedLanguage.querySelector("span:last-child");
-  if (detected === "ko") {
-    elements.detectedLanguage.classList.add("korean");
-    label.textContent = "Korean detected → English";
-  } else if (detected === "en") {
-    elements.detectedLanguage.classList.add("english");
-    label.textContent = "English detected → Korean";
-  } else {
-    label.textContent = "Auto-detecting English or Korean";
-  }
-}
-
-function resizeComposer() {
+function autoSizeComposer() {
   elements.messageInput.style.height = "auto";
-  elements.messageInput.style.height = `${Math.min(elements.messageInput.scrollHeight, 138)}px`;
+  elements.messageInput.style.height = `${Math.min(elements.messageInput.scrollHeight, 128)}px`;
 }
 
-function textElement(tag, className, text) {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  element.textContent = text;
-  return element;
+function openSettings() {
+  applySettingsToForm();
+  renderAccount();
+  elements.settingsBackdrop.hidden = false;
+  elements.settingsSheet.hidden = false;
+  requestAnimationFrame(() => {
+    elements.settingsBackdrop.classList.add("visible");
+    elements.settingsSheet.classList.add("visible");
+  });
+  document.body.classList.add("sheet-open");
 }
 
-function makeMeta(language, timestamp, translated = false) {
+function closeSettings() {
+  elements.settingsBackdrop.classList.remove("visible");
+  elements.settingsSheet.classList.remove("visible");
+  document.body.classList.remove("sheet-open");
+  window.setTimeout(() => {
+    elements.settingsBackdrop.hidden = true;
+    elements.settingsSheet.hidden = true;
+  }, 220);
+}
+
+function showToast(message) {
+  window.clearTimeout(state.toastTimer);
+  elements.toast.textContent = message;
+  elements.toast.hidden = false;
+  requestAnimationFrame(() => elements.toast.classList.add("visible"));
+  state.toastTimer = window.setTimeout(() => {
+    elements.toast.classList.remove("visible");
+    window.setTimeout(() => {
+      elements.toast.hidden = true;
+    }, 180);
+  }, 2600);
+}
+
+function friendlyAuthError(error) {
+  const messages = {
+    "auth/invalid-credential": "Email or password is incorrect.",
+    "auth/invalid-email": "Enter a valid email address.",
+    "auth/too-many-requests": "Too many attempts. Try again later.",
+    "auth/network-request-failed": "Could not reach Firebase. Check your connection.",
+    "auth/user-disabled": "This account has been disabled."
+  };
+  return messages[error?.code] || "Could not sign in. Check Firebase setup and try again.";
+}
+
+function renderAccount() {
+  const signedIn = Boolean(state.user);
+  elements.accountState.textContent = signedIn ? "CONNECTED" : "OFFLINE";
+  elements.accountState.classList.toggle("connected", signedIn);
+  elements.loginForm.hidden = signedIn;
+  elements.signedInRow.hidden = !signedIn;
+  elements.signedInEmail.textContent = state.user?.email || "Connected account";
+}
+
+function updateConnectionView() {
+  const connected = Boolean(state.user);
+  elements.connectionGate.hidden = connected;
+  elements.messageList.hidden = !connected;
+  elements.emptyChat.hidden = !connected || state.messages.length > 0;
+  updateComposer();
+}
+
+function updateSyncLabel() {
+  if (!state.user) {
+    elements.syncLabel.textContent = "Not connected";
+    return;
+  }
+
+  const side = SIDE_LABELS[state.settings.side];
+  if (!navigator.onLine) {
+    elements.syncLabel.textContent = `Offline · ${side} side`;
+  } else if (state.lastSnapshotAt && Date.now() - state.lastSnapshotAt < 2100) {
+    elements.syncLabel.textContent = `Synced · ${side} side`;
+  } else {
+    elements.syncLabel.textContent = `Connected · ${side} side`;
+  }
+}
+
+function messageDate(message) {
+  const firestoreDate = message.createdAt?.toDate?.();
+  return firestoreDate instanceof Date ? firestoreDate : new Date(message.clientCreatedAt || Date.now());
+}
+
+function formatDay(date) {
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(date);
+}
+
+function makeReplySnapshot(message) {
+  if (!message) return null;
+  return message.senderSide === "ko"
+    ? {
+        id: message.id,
+        senderSide: "ko",
+        koText: String(message.sourceText || ""),
+        enText: String(message.translatedText || "")
+      }
+    : {
+        id: message.id,
+        senderSide: "en",
+        enText: String(message.sourceText || ""),
+        koText: String(message.translatedText || "")
+      };
+}
+
+function setReplyTarget(message) {
+  state.replyTo = makeReplySnapshot(message);
+  renderReplyComposer();
+  elements.messageInput.focus();
+}
+
+function renderReplyComposer() {
+  if (!state.replyTo) {
+    elements.replyComposer.hidden = true;
+    elements.replyComposerText.textContent = "";
+    return;
+  }
+
+  elements.replyComposer.hidden = false;
+  elements.replyComposerLabel.textContent = state.replyTo.senderSide === state.settings.side ? "You" : "Reply";
+  elements.replyComposerText.textContent = replyTextForSide(state.replyTo, state.settings.side) || "Message";
+}
+
+function statusMark(message, own) {
+  if (!own) return "";
+  if (message.status === "error") return "!";
+  if (message.status === "complete") return "✓✓";
+  return "○";
+}
+
+function attachSwipeToReply(row, bubble, message) {
+  const direction = message.senderSide === state.settings.side ? -1 : 1;
+  let pointerId = null;
+  let startX = 0;
+  let startY = 0;
+  let offset = 0;
+  let horizontal = false;
+
+  const reset = shouldReply => {
+    if (shouldReply) setReplyTarget(message);
+    row.classList.remove("reply-ready");
+    bubble.classList.remove("swiping");
+    bubble.style.removeProperty("--swipe-x");
+    pointerId = null;
+    offset = 0;
+    horizontal = false;
+  };
+
+  bubble.addEventListener("pointerdown", event => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    pointerId = event.pointerId;
+    startX = event.clientX;
+    startY = event.clientY;
+    bubble.setPointerCapture?.(pointerId);
+  });
+
+  bubble.addEventListener("pointermove", event => {
+    if (event.pointerId !== pointerId) return;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    if (!horizontal && Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+    horizontal = horizontal || (dx * direction > 0 && Math.abs(dx) > Math.abs(dy));
+    if (!horizontal) return;
+    event.preventDefault();
+    offset = direction * Math.min(Math.max(dx * direction * 0.65, 0), 76);
+    bubble.classList.add("swiping");
+    bubble.style.setProperty("--swipe-x", `${offset}px`);
+    row.classList.toggle("reply-ready", Math.abs(offset) >= 52);
+  });
+
+  bubble.addEventListener("pointerup", event => {
+    if (event.pointerId === pointerId) reset(Math.abs(offset) >= 52);
+  });
+  bubble.addEventListener("pointercancel", () => reset(false));
+  bubble.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      setReplyTarget(message);
+    }
+  });
+}
+
+function createMessageRow(message) {
+  const own = message.senderSide === state.settings.side;
+  const row = document.createElement("article");
+  row.className = `message-row ${own ? "own" : "incoming"}`;
+  row.dataset.messageId = message.id;
+
+  const swipeIndicator = document.createElement("span");
+  swipeIndicator.className = "reply-swipe-indicator";
+  swipeIndicator.textContent = "↩";
+  swipeIndicator.setAttribute("aria-hidden", "true");
+
+  const bubble = document.createElement("div");
+  bubble.className = `message-bubble ${message.status || "pending"}`;
+  bubble.tabIndex = 0;
+  bubble.setAttribute("aria-label", `${own ? "Swipe left" : "Swipe right"} or press Enter to reply`);
+
+  if (message.replyTo) {
+    const quote = document.createElement("div");
+    quote.className = "message-reply-quote";
+    const quoteLabel = document.createElement("strong");
+    quoteLabel.textContent = message.replyTo.senderSide === state.settings.side ? "You" : "Reply";
+    const quoteText = document.createElement("span");
+    quoteText.textContent = replyTextForSide(message.replyTo, state.settings.side) || "Message";
+    quote.append(quoteLabel, quoteText);
+    bubble.append(quote);
+  }
+
+  const body = document.createElement("p");
+  body.className = "message-body";
+  const visibleText = messageTextForSide(message, state.settings.side);
+  if (!visibleText && !own && message.status === "pending") {
+    body.textContent = "Translating…";
+    body.classList.add("translation-pending");
+  } else if (!visibleText && !own && message.status === "error") {
+    body.textContent = "Translation unavailable";
+    body.classList.add("translation-error");
+  } else {
+    body.textContent = visibleText;
+  }
+
   const meta = document.createElement("div");
   meta.className = "message-meta";
-  meta.append(
-    textElement("span", "language-label", languageName(language)),
-    textElement("time", "", translated ? "Translation" : formatTime(timestamp))
-  );
-  return meta;
-}
-
-function createMessageCard(message) {
-  const guessedSource = message.sourceLanguage || detectLocalLanguage(message.sourceText) || "en";
-  const guessedTarget = guessedSource === "ko" ? "en" : "ko";
-  const sourceLanguage = message.sourceLanguage || guessedSource;
-  const targetLanguage = message.targetLanguage || guessedTarget;
-
-  const article = document.createElement("article");
-  article.className = `message-card source-${sourceLanguage}`;
-  article.dataset.messageId = message.id;
-  if (message.marked) article.classList.add("marked");
-  if (message.status === "pending") article.classList.add("pending-card");
-  if (message.status === "error") article.classList.add("error-card");
-
-  const original = document.createElement("div");
-  original.className = "message-block original";
-  original.append(makeMeta(sourceLanguage, message.createdAt), textElement("p", "message-text", message.sourceText));
-  article.append(original);
-
-  const translation = document.createElement("div");
-  translation.className = "message-block translation";
-  translation.append(makeMeta(targetLanguage, message.createdAt, true));
-
-  if (message.status === "pending") {
-    const pending = document.createElement("div");
-    pending.className = "pending-lines";
-    pending.setAttribute("aria-label", "Translation in progress");
-    pending.append(document.createElement("span"), document.createElement("span"));
-    translation.append(pending);
-  } else if (message.status === "error") {
-    translation.append(textElement("p", "error-text", message.error || "Translation failed."));
-    const retry = textElement("button", "retry-button", "Try this translation again");
-    retry.type = "button";
-    retry.dataset.action = "retry";
-    translation.append(retry);
-  } else {
-    translation.append(textElement("p", "message-text", message.translatedText));
-    if (message.tone || message.nuanceNote) {
-      const toneLine = document.createElement("p");
-      toneLine.className = "tone-line";
-      const prefix = document.createElement("strong");
-      prefix.textContent = message.tone || "Nuance";
-      toneLine.append(prefix);
-      if (message.nuanceNote) toneLine.append(document.createTextNode(` · ${message.nuanceNote}`));
-      translation.append(toneLine);
-    }
-  }
-  article.append(translation);
-
-  if (message.status === "complete") {
-    const actions = document.createElement("div");
-    actions.className = "message-actions";
-    actions.append(
-      makeAction("copy", "Copy"),
-      makeAction("speak", "Speak"),
-      makeAction("present", "Show"),
-      makeAction("mark", message.marked ? "Marked" : "Mark", message.marked ? "marked" : "")
-    );
-    article.append(actions);
+  const time = document.createElement("time");
+  const date = messageDate(message);
+  time.dateTime = date.toISOString();
+  time.textContent = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date);
+  meta.append(time);
+  const mark = statusMark(message, own);
+  if (mark) {
+    const status = document.createElement("span");
+    status.className = `delivery-status ${message.status || "pending"}`;
+    status.textContent = mark;
+    meta.append(status);
   }
 
-  return article;
-}
-
-function makeAction(action, label, extraClass = "") {
-  const button = textElement("button", `message-action ${extraClass}`.trim(), label);
-  button.type = "button";
-  button.dataset.action = action;
-  return button;
+  bubble.append(body, meta);
+  row.append(swipeIndicator, bubble);
+  attachSwipeToReply(row, bubble, message);
+  return row;
 }
 
 function renderMessages() {
-  elements.messageList.replaceChildren(...state.messages.map(createMessageCard));
-  elements.welcome.hidden = state.messages.length > 0;
+  elements.messageList.replaceChildren();
+  let previousDay = "";
+
+  state.messages.forEach(message => {
+    const date = messageDate(message);
+    const dayKey = date.toDateString();
+    if (dayKey !== previousDay) {
+      const separator = document.createElement("div");
+      separator.className = "date-separator";
+      separator.textContent = formatDay(date);
+      elements.messageList.append(separator);
+      previousDay = dayKey;
+    }
+    elements.messageList.append(createMessageRow(message));
+  });
+
+  elements.emptyChat.hidden = !state.user || state.messages.length > 0;
+  renderReplyComposer();
+  requestAnimationFrame(() => {
+    elements.chat.scrollTop = elements.chat.scrollHeight;
+    state.hasRenderedMessages = true;
+  });
 }
 
-function scrollToLatest() {
-  requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" }));
+function stopMessageSubscription() {
+  state.unsubscribeMessages?.();
+  state.unsubscribeMessages = null;
+  state.messages = [];
+  state.lastSnapshotAt = 0;
+  state.replyTo = null;
+  state.hasRenderedMessages = false;
+  renderMessages();
 }
 
-async function requestTranslation(message) {
-  const response = await fetch(API_URL, {
+function subscribeToMessages(user) {
+  stopMessageSubscription();
+  const messagesRef = collection(db, "dimsUsers", user.uid, "messages");
+  const messagesQuery = query(messagesRef, orderBy("clientCreatedAt", "asc"), limitToLast(300));
+
+  state.unsubscribeMessages = onSnapshot(
+    messagesQuery,
+    { includeMetadataChanges: true },
+    snapshot => {
+      state.messages = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+      state.lastSnapshotAt = Date.now();
+      renderMessages();
+      updateConnectionView();
+      updateSyncLabel();
+    },
+    error => {
+      console.error("Firestore listener failed", error);
+      elements.syncLabel.textContent = "Sync unavailable";
+      showToast("Could not sync messages. Check your Firestore rules.");
+    }
+  );
+}
+
+async function requestTranslation(text, replyTo) {
+  const body = buildTranslationRequest({
+    text,
+    messages: state.messages,
+    model: state.settings.model,
+    sourceLanguage: state.settings.side,
+    replyTo
+  });
+  const response = await fetch(OPENAI_ENDPOINT, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${state.settings.apiKey}`
     },
-    body: JSON.stringify(buildTranslationRequest({
-      text: message.sourceText,
-      messages: state.messages.filter(item => item.id !== message.id),
-      model: state.settings.model
-    }))
+    body: JSON.stringify(body)
   });
 
   const payload = await response.json().catch(() => ({}));
@@ -251,296 +470,172 @@ async function requestTranslation(message) {
   return parseTranslationResponse(payload);
 }
 
-async function translateMessage(message) {
-  if (state.sending) return;
-  state.sending = true;
-  message.status = "pending";
-  delete message.error;
-  updateConnectionStatus();
-  updateComposerState();
-  renderMessages();
-  scrollToLatest();
-
-  try {
-    const result = await requestTranslation(message);
-    Object.assign(message, result, { status: "complete" });
-    persistHistory();
-    showToast(`${languageName(result.sourceLanguage).split(" · ")[0]} → ${languageName(result.targetLanguage).split(" · ")[0]}`);
-  } catch (error) {
-    message.status = "error";
-    message.error = error instanceof TypeError
-      ? "The API could not be reached. Check your internet connection and browser permissions."
-      : error.message;
-    setConnection("error", "Needs attention");
-  } finally {
-    state.sending = false;
-    renderMessages();
-    updateConnectionStatus();
-    updateComposerState();
-    scrollToLatest();
-  }
-}
-
-async function submitCurrentMessage() {
+async function sendMessage(event) {
+  event.preventDefault();
   const sourceText = elements.messageInput.value.trim();
   if (!sourceText || state.sending) return;
-
-  if (!state.settings.apiKey) {
-    showToast("Add your OpenAI API key first.");
+  if (!state.user) {
     openSettings();
     return;
   }
-
-  const message = {
-    id: uid(),
-    sourceText,
-    sourceLanguage: detectLocalLanguage(sourceText) === "ko" ? "ko" : "en",
-    status: "pending",
-    marked: false,
-    createdAt: new Date().toISOString()
-  };
-
-  state.messages.push(message);
-  elements.messageInput.value = "";
-  resizeComposer();
-  updateComposerState();
-  await translateMessage(message);
-}
-
-function openSettings() {
-  elements.apiKeyInput.value = state.settings.apiKey;
-  elements.modelSelect.value = state.settings.model;
-  elements.saveHistoryToggle.checked = state.settings.saveHistory;
-  elements.apiKeyInput.type = "password";
-  elements.toggleKeyButton.textContent = "Show";
-  elements.toggleKeyButton.setAttribute("aria-label", "Show API key");
-  elements.settingsBackdrop.hidden = false;
-  elements.settingsSheet.hidden = false;
-  document.body.classList.add("modal-open");
-  requestAnimationFrame(() => elements.apiKeyInput.focus());
-}
-
-function closeSettings() {
-  elements.settingsBackdrop.hidden = true;
-  elements.settingsSheet.hidden = true;
-  document.body.classList.remove("modal-open");
-  elements.settingsButton.focus();
-}
-
-function openPresentation(message) {
-  state.presentationMessage = message;
-  elements.presentation.className = `presentation ${message.targetLanguage === "en" ? "english" : "korean"}`;
-  elements.presentationLanguage.textContent = languageName(message.targetLanguage);
-  elements.presentationText.textContent = message.translatedText;
-  elements.presentation.hidden = false;
-  document.body.classList.add("modal-open");
-  elements.closePresentationButton.focus();
-}
-
-function closePresentation() {
-  state.presentationMessage = null;
-  elements.presentation.hidden = true;
-  document.body.classList.remove("modal-open");
-}
-
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const helper = document.createElement("textarea");
-    helper.value = text;
-    helper.style.position = "fixed";
-    helper.style.opacity = "0";
-    document.body.append(helper);
-    helper.select();
-    document.execCommand("copy");
-    helper.remove();
-  }
-  showToast("Translation copied.");
-}
-
-function speakText(text, language) {
-  if (!("speechSynthesis" in window)) {
-    showToast("Speech is not supported by this browser.");
+  if (!state.settings.apiKey) {
+    openSettings();
+    showToast("Add an OpenAI API key on this phone first.");
     return;
   }
 
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = language === "ko" ? "ko-KR" : "en-US";
-  const voice = window.speechSynthesis.getVoices().find(item => item.lang.toLowerCase().startsWith(language));
-  if (voice) utterance.voice = voice;
-  utterance.rate = 0.94;
-  window.speechSynthesis.speak(utterance);
-}
+  state.sending = true;
+  updateComposer();
+  const replyTo = state.replyTo;
+  const messageRef = doc(collection(db, "dimsUsers", state.user.uid, "messages"));
+  const baseMessage = {
+    senderSide: state.settings.side,
+    sourceText,
+    translatedText: "",
+    status: "pending",
+    replyTo,
+    clientCreatedAt: Date.now(),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
 
-function showToast(message) {
-  clearTimeout(state.toastTimer);
-  elements.toast.textContent = message;
-  elements.toast.hidden = false;
-  state.toastTimer = setTimeout(() => { elements.toast.hidden = true; }, 2600);
-}
+  try {
+    const createPromise = setDoc(messageRef, baseMessage);
+    elements.messageInput.value = "";
+    state.replyTo = null;
+    renderReplyComposer();
+    updateComposer();
+    await createPromise;
 
-function setupSpeechRecognition() {
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) return;
-
-  elements.micButton.hidden = false;
-  state.recognition = new Recognition();
-  state.recognition.continuous = false;
-  state.recognition.interimResults = false;
-
-  state.recognition.addEventListener("result", event => {
-    const transcript = event.results?.[0]?.[0]?.transcript || "";
-    elements.messageInput.value = [elements.messageInput.value.trim(), transcript].filter(Boolean).join(" ");
-    resizeComposer();
-    updateComposerState();
-  });
-
-  state.recognition.addEventListener("end", () => elements.micButton.classList.remove("listening"));
-  state.recognition.addEventListener("error", event => {
-    elements.micButton.classList.remove("listening");
-    if (event.error !== "aborted") showToast("Voice input could not start.");
-  });
-}
-
-elements.composerForm.addEventListener("submit", event => {
-  event.preventDefault();
-  submitCurrentMessage();
-});
-
-elements.messageInput.addEventListener("input", () => {
-  resizeComposer();
-  updateComposerState();
-});
-
-elements.messageInput.addEventListener("keydown", event => {
-  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-    event.preventDefault();
-    submitCurrentMessage();
+    const result = await requestTranslation(sourceText, replyTo);
+    await updateDoc(messageRef, {
+      translatedText: result.translatedText,
+      status: "complete",
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    console.error("Message failed", error);
+    try {
+      await updateDoc(messageRef, {
+        status: "error",
+        updatedAt: serverTimestamp()
+      });
+    } catch (syncError) {
+      console.error("Could not update failed message", syncError);
+    }
+    showToast(error?.message || "Could not send the message.");
+  } finally {
+    state.sending = false;
+    updateComposer();
+    elements.messageInput.focus();
   }
-});
+}
 
-elements.settingsButton.addEventListener("click", openSettings);
-elements.closeSettingsButton.addEventListener("click", closeSettings);
-elements.settingsBackdrop.addEventListener("click", closeSettings);
-
-elements.settingsForm.addEventListener("submit", event => {
+async function handleLogin(event) {
   event.preventDefault();
+  elements.loginMessage.textContent = "";
+  elements.loginButton.disabled = true;
+  elements.loginButton.textContent = "Signing in…";
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+    await signInWithEmailAndPassword(auth, elements.emailInput.value.trim(), elements.passwordInput.value);
+    elements.passwordInput.value = "";
+    elements.loginMessage.textContent = "Connected.";
+  } catch (error) {
+    elements.loginMessage.textContent = friendlyAuthError(error);
+  } finally {
+    elements.loginButton.disabled = false;
+    elements.loginButton.textContent = "Sign in";
+  }
+}
+
+async function handleSignOut() {
+  try {
+    await signOut(auth);
+    closeSettings();
+  } catch {
+    showToast("Could not sign out. Try again.");
+  }
+}
+
+function handleSaveSettings() {
   state.settings = {
+    side: selectedSide(),
     apiKey: elements.apiKeyInput.value.trim(),
-    model: elements.modelSelect.value,
-    saveHistory: elements.saveHistoryToggle.checked
+    model: elements.modelSelect.value || DEFAULT_MODEL
   };
   saveSettings();
-  persistHistory();
-  updateConnectionStatus();
+  renderMessages();
+  updateComposer();
+  updateSyncLabel();
   closeSettings();
-  showToast(state.settings.apiKey ? "Settings saved. Ready to translate." : "Settings saved. Add a key when you are ready.");
-});
+  showToast(`${SIDE_LABELS[state.settings.side]} side saved on this phone.`);
+}
 
+elements.settingsButton.addEventListener("click", openSettings);
+elements.openConnectionButton.addEventListener("click", openSettings);
+elements.closeSettingsButton.addEventListener("click", closeSettings);
+elements.settingsBackdrop.addEventListener("click", closeSettings);
+elements.loginForm.addEventListener("submit", handleLogin);
+elements.signOutButton.addEventListener("click", handleSignOut);
+elements.saveSettingsButton.addEventListener("click", handleSaveSettings);
+elements.composerForm.addEventListener("submit", sendMessage);
+elements.cancelReplyButton.addEventListener("click", () => {
+  state.replyTo = null;
+  renderReplyComposer();
+});
+elements.messageInput.addEventListener("input", updateComposer);
+elements.messageInput.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    elements.composerForm.requestSubmit();
+  }
+});
 elements.toggleKeyButton.addEventListener("click", () => {
   const reveal = elements.apiKeyInput.type === "password";
   elements.apiKeyInput.type = reveal ? "text" : "password";
   elements.toggleKeyButton.textContent = reveal ? "Hide" : "Show";
   elements.toggleKeyButton.setAttribute("aria-label", reveal ? "Hide API key" : "Show API key");
 });
-
-elements.clearConversationButton.addEventListener("click", () => {
-  if (state.messages.length && !window.confirm("Clear every translation on this device?")) return;
-  state.messages = [];
-  localStorage.removeItem(HISTORY_KEY);
-  renderMessages();
-  closeSettings();
-  showToast("Conversation cleared.");
-});
-
-elements.removeKeyButton.addEventListener("click", () => {
-  state.settings.apiKey = "";
-  elements.apiKeyInput.value = "";
-  saveSettings();
-  updateConnectionStatus();
-  showToast("Saved API key removed.");
-});
-
-elements.messageList.addEventListener("click", event => {
-  const button = event.target.closest("[data-action]");
-  const card = event.target.closest("[data-message-id]");
-  if (!button || !card) return;
-  const message = state.messages.find(item => item.id === card.dataset.messageId);
-  if (!message) return;
-
-  const { action } = button.dataset;
-  if (action === "copy") copyText(message.translatedText);
-  if (action === "speak") speakText(message.translatedText, message.targetLanguage);
-  if (action === "present") openPresentation(message);
-  if (action === "mark") {
-    message.marked = !message.marked;
-    persistHistory();
-    renderMessages();
-  }
-  if (action === "retry") translateMessage(message);
-});
-
-elements.welcome.addEventListener("click", event => {
-  const sample = event.target.closest("[data-sample]");
-  if (!sample) return;
-  elements.messageInput.value = sample.dataset.sample;
-  resizeComposer();
-  updateComposerState();
-  elements.messageInput.focus();
-});
-
-elements.micButton.addEventListener("click", () => {
-  if (!state.recognition) return;
-  if (elements.micButton.classList.contains("listening")) {
-    state.recognition.abort();
-    return;
-  }
-  const detected = detectLocalLanguage(elements.messageInput.value);
-  state.recognition.lang = detected === "ko" || (detected === "unknown" && navigator.language.toLowerCase().startsWith("ko")) ? "ko-KR" : "en-US";
-  elements.micButton.classList.add("listening");
-  state.recognition.start();
-});
-
-elements.closePresentationButton.addEventListener("click", closePresentation);
-elements.presentation.addEventListener("click", event => {
-  if (event.target === elements.presentation || event.target.matches("small")) closePresentation();
-});
-elements.presentationSpeakButton.addEventListener("click", event => {
-  event.stopPropagation();
-  if (state.presentationMessage) speakText(state.presentationMessage.translatedText, state.presentationMessage.targetLanguage);
-});
-
-elements.installButton.addEventListener("click", async () => {
-  if (!state.installPrompt) return;
-  state.installPrompt.prompt();
-  await state.installPrompt.userChoice;
-  state.installPrompt = null;
-  elements.installButton.hidden = true;
-});
-
-document.addEventListener("keydown", event => {
-  if (event.key !== "Escape") return;
-  if (!elements.presentation.hidden) closePresentation();
-  else if (!elements.settingsSheet.hidden) closeSettings();
-});
-
-window.addEventListener("scroll", () => elements.topbar.classList.toggle("scrolled", window.scrollY > 5), { passive: true });
-window.addEventListener("online", updateConnectionStatus);
-window.addEventListener("offline", updateConnectionStatus);
+window.addEventListener("online", updateSyncLabel);
+window.addEventListener("offline", updateSyncLabel);
 window.addEventListener("beforeinstallprompt", event => {
   event.preventDefault();
   state.installPrompt = event;
   elements.installButton.hidden = false;
 });
+elements.installButton.addEventListener("click", async () => {
+  if (!state.installPrompt) return;
+  await state.installPrompt.prompt();
+  state.installPrompt = null;
+  elements.installButton.hidden = true;
+});
+
+setPersistence(auth, browserLocalPersistence).catch(error => {
+  console.warn("Could not set Firebase persistence", error);
+});
+
+onAuthStateChanged(auth, user => {
+  state.user = user;
+  renderAccount();
+  updateConnectionView();
+  updateSyncLabel();
+  if (user) subscribeToMessages(user);
+  else stopMessageSubscription();
+});
+
+window.setInterval(updateSyncLabel, 500);
 
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(error => {
+      console.warn("Service worker registration failed", error);
+    });
+  });
 }
 
-renderMessages();
-resizeComposer();
-updateComposerState();
-updateConnectionStatus();
-setupSpeechRecognition();
+applySettingsToForm();
+renderAccount();
+updateConnectionView();
+renderReplyComposer();
+updateSyncLabel();

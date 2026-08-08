@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f4efe6" />
-  <meta name="description" content="A thoughtful Korean and English conversation translator." />
+  <meta name="description" content="A private Korean and English conversation." />
   <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.openai.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; img-src 'self' data:; style-src 'self'; script-src 'self' https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self'" />
   <meta property="og:title" content="DIMS — Korean ↔ English" />
-  <meta property="og:description" content="Say what you mean. Keep how you mean it." />
+  <meta property="og:description" content="One conversation. Two languages." />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="assets/og.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.openai.com; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
-  <title>DIMS — Korean ↔ English</title>
+  <title>DIMS</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
@@ -20,65 +20,44 @@
 </head>
 <body>
   <div class="app" id="app">
-    <header class="topbar">
-      <div class="brand" aria-label="DIMS translator">
-        <span class="brand-mark" aria-hidden="true">딤</span>
-        <span class="brand-copy">
+    <header class="chat-header">
+      <div class="chat-identity">
+        <span class="avatar" aria-hidden="true">딤</span>
+        <div>
           <strong>DIMS</strong>
-          <small>between us</small>
-        </span>
+          <span class="sync-label" id="syncLabel" aria-live="polite">Not connected</span>
+        </div>
       </div>
-
-      <div class="topbar-actions">
-        <span class="connection-pill" id="connectionPill" aria-live="polite">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="connectionLabel">Add API key</span>
-        </span>
-        <button class="icon-button" id="settingsButton" type="button" aria-label="Open settings">
-          <span aria-hidden="true">•••</span>
-        </button>
-      </div>
+      <button class="settings-button" id="settingsButton" type="button" aria-label="Open settings">•••</button>
     </header>
 
-    <main class="conversation" id="conversation" tabindex="-1">
-      <section class="welcome" id="welcome">
-        <div class="language-orbit" aria-hidden="true">
-          <span class="orbit-word orbit-en">Hello</span>
-          <span class="orbit-line"></span>
-          <span class="orbit-word orbit-ko" lang="ko">안녕하세요</span>
-        </div>
-        <p class="eyebrow">English · Korean</p>
-        <h1>Say what you mean.<br /><span>Keep how you mean it.</span></h1>
-        <p class="welcome-copy">Type in either language. DIMS carries the tone, politeness, and conversational nuance into the other.</p>
-        <div class="sample-list" aria-label="Try an example">
-          <button class="sample-chip" type="button" data-sample="It was really nice meeting you. Get home safely!">
-            <span>EN</span> A warm goodbye
-          </button>
-          <button class="sample-chip" type="button" data-sample="오늘 만나서 정말 반가웠어요. 조심히 들어가세요!">
-            <span>한</span> 자연스러운 인사
-          </button>
-        </div>
+    <main class="chat" id="chat" tabindex="-1">
+      <section class="connection-gate" id="connectionGate">
+        <span class="gate-mark" aria-hidden="true">EN · 한</span>
+        <h1>One conversation.<br />Two languages.</h1>
+        <button id="openConnectionButton" type="button">Connect in settings</button>
       </section>
-
-      <section class="message-list" id="messageList" aria-label="Translation history" aria-live="polite"></section>
+      <section class="empty-chat" id="emptyChat" hidden>
+        <p>Start the conversation</p>
+      </section>
+      <section class="message-list" id="messageList" aria-label="Messages" aria-live="polite"></section>
     </main>
 
     <footer class="composer-shell">
-      <div class="detected-language" id="detectedLanguage" aria-live="polite">
-        <span class="detect-dot"></span>
-        <span>Auto-detecting English or Korean</span>
+      <div class="reply-composer" id="replyComposer" hidden>
+        <div>
+          <strong id="replyComposerLabel">Replying</strong>
+          <span id="replyComposerText"></span>
+        </div>
+        <button id="cancelReplyButton" type="button" aria-label="Cancel reply">×</button>
       </div>
       <form class="composer" id="composerForm">
-        <button class="composer-tool mic-button" id="micButton" type="button" aria-label="Dictate message" hidden>
-          <span class="mic-shape" aria-hidden="true"></span>
-        </button>
-        <label class="sr-only" for="messageInput">Message to translate</label>
-        <textarea id="messageInput" rows="1" maxlength="4000" enterkeyhint="enter" placeholder="Type in English or Korean…" autocomplete="off"></textarea>
-        <button class="send-button" id="sendButton" type="submit" aria-label="Translate message" disabled>
+        <label class="sr-only" for="messageInput">Message</label>
+        <textarea id="messageInput" rows="1" maxlength="4000" enterkeyhint="send" placeholder="Message" autocomplete="off"></textarea>
+        <button class="send-button" id="sendButton" type="submit" aria-label="Send message" disabled>
           <span aria-hidden="true">↑</span>
         </button>
       </form>
-      <p class="composer-hint">Translation only · recent turns guide tone</p>
     </footer>
   </div>
 
@@ -86,77 +65,72 @@
   <section class="settings-sheet" id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <header class="sheet-header">
-      <div>
-        <p class="eyebrow">On this device</p>
-        <h2 id="settingsTitle">Settings</h2>
-      </div>
+      <h2 id="settingsTitle">Settings</h2>
       <button class="close-button" id="closeSettingsButton" type="button" aria-label="Close settings">×</button>
     </header>
 
-    <form id="settingsForm" class="settings-form">
-      <section class="settings-section">
-        <div class="section-heading">
-          <div>
-            <h3>OpenAI connection</h3>
-            <p>Your key is saved in this browser only.</p>
-          </div>
-          <span class="local-badge">LOCAL</span>
-        </div>
-
-        <label class="field-label" for="apiKeyInput">API key</label>
-        <div class="password-field">
-          <input id="apiKeyInput" name="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
-          <button id="toggleKeyButton" type="button" aria-label="Show API key">Show</button>
-        </div>
-
-        <label class="field-label" for="modelSelect">Translation model</label>
-        <select id="modelSelect" name="model">
-          <option value="gpt-5.6-terra">GPT-5.6 Terra · balanced</option>
-          <option value="gpt-5.6-luna">GPT-5.6 Luna · economical</option>
-          <option value="gpt-5.6-sol">GPT-5.6 Sol · highest quality</option>
-        </select>
-
-        <div class="security-note">
-          <span aria-hidden="true">!</span>
-          <p>A browser cannot protect a secret like a backend can. Use a dedicated, budget-limited key and remove it if this phone is shared or lost.</p>
-        </div>
-      </section>
-
-      <section class="settings-section compact-section">
-        <label class="toggle-row" for="saveHistoryToggle">
-          <span>
-            <strong>Save conversation</strong>
-            <small>Keep translations after closing the app</small>
-          </span>
-          <span class="switch">
-            <input id="saveHistoryToggle" name="saveHistory" type="checkbox" checked />
-            <span class="switch-track"></span>
-          </span>
+    <section class="settings-section">
+      <h3>Your side</h3>
+      <div class="side-picker" role="radiogroup" aria-label="Your language side">
+        <label>
+          <input type="radio" name="side" value="en" />
+          <span><b>English</b><small>I write and read English</small></span>
         </label>
+        <label>
+          <input type="radio" name="side" value="ko" />
+          <span><b lang="ko">한국어</b><small lang="ko">한국어로 쓰고 읽기</small></span>
+        </label>
+      </div>
+    </section>
 
-        <button class="settings-action" id="installButton" type="button" hidden>
-          <span>Install DIMS on this phone</span><span aria-hidden="true">↓</span>
-        </button>
-        <button class="settings-action danger-text" id="clearConversationButton" type="button">
-          <span>Clear conversation</span><span aria-hidden="true">×</span>
-        </button>
-        <button class="settings-action danger-text" id="removeKeyButton" type="button">
-          <span>Remove saved API key</span><span aria-hidden="true">×</span>
-        </button>
-      </section>
+    <section class="settings-section account-section">
+      <div class="section-heading">
+        <div>
+          <h3>Shared account</h3>
+          <p>Use the same Firebase login on both phones.</p>
+        </div>
+        <span class="account-state" id="accountState">OFFLINE</span>
+      </div>
 
-      <button class="save-settings-button" type="submit">Save settings</button>
-      <p class="key-link">Need a key? <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">Open the OpenAI API key page</a></p>
-    </form>
+      <form id="loginForm" class="login-form">
+        <label for="emailInput">Email</label>
+        <input id="emailInput" type="email" autocomplete="username" required placeholder="you@example.com" />
+        <label for="passwordInput">Password</label>
+        <input id="passwordInput" type="password" autocomplete="current-password" required placeholder="Password" />
+        <button id="loginButton" type="submit">Sign in</button>
+        <p class="form-message" id="loginMessage" aria-live="polite"></p>
+      </form>
+
+      <div class="signed-in-row" id="signedInRow" hidden>
+        <span id="signedInEmail"></span>
+        <button id="signOutButton" type="button">Sign out</button>
+      </div>
+    </section>
+
+    <section class="settings-section">
+      <div class="section-heading">
+        <div>
+          <h3>OpenAI</h3>
+          <p>Saved only on this phone.</p>
+        </div>
+        <span class="account-state local-state">LOCAL</span>
+      </div>
+      <label for="apiKeyInput">API key</label>
+      <div class="password-field">
+        <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
+        <button id="toggleKeyButton" type="button" aria-label="Show API key">Show</button>
+      </div>
+      <label for="modelSelect">Model</label>
+      <select id="modelSelect">
+        <option value="gpt-5.6-terra">GPT-5.6 Terra</option>
+        <option value="gpt-5.6-luna">GPT-5.6 Luna</option>
+        <option value="gpt-5.6-sol">GPT-5.6 Sol</option>
+      </select>
+    </section>
+
+    <button class="save-settings-button" id="saveSettingsButton" type="button">Save settings</button>
+    <button class="install-button" id="installButton" type="button" hidden>Install DIMS</button>
   </section>
-
-  <div class="presentation" id="presentation" role="dialog" aria-modal="true" aria-labelledby="presentationText" hidden>
-    <button class="presentation-close" id="closePresentationButton" type="button" aria-label="Close full screen translation">×</button>
-    <div class="presentation-language" id="presentationLanguage"></div>
-    <p id="presentationText"></p>
-    <button class="presentation-speak" id="presentationSpeakButton" type="button">Speak aloud</button>
-    <small>Tap anywhere to return</small>
-  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script type="module" src="app.js"></script>
