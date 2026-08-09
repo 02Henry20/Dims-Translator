@@ -69,6 +69,28 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if activeParticipant(roomId) && resource.data.senderUid == request.auth.uid;
       }
+
+      match /reads/{uid} {
+        allow read: if activeParticipant(roomId);
+        allow create, update: if activeParticipant(roomId)
+          && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'lastReadMessageId', 'readAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.lastReadMessageId is string
+          && request.resource.data.readAt == request.time;
+        allow delete: if false;
+      }
+
+      match /typing/{uid} {
+        allow read: if activeParticipant(roomId);
+        allow create, update: if activeParticipant(roomId)
+          && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'isTyping', 'updatedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.isTyping is bool
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
     }
   }
 }

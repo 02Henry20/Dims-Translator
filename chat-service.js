@@ -21,7 +21,7 @@ export function watchMessages(roomId, callback, onError) {
       id: item.id,
       ...item.data(),
       localPending: item.metadata.hasPendingWrites
-    })).sort(compareMessages));
+    })).sort(compareMessages), { fromCache: snapshot.metadata.fromCache });
   }, onError);
 }
 
@@ -47,10 +47,58 @@ export function deleteMessage(roomId, messageId) {
   return deleteDoc(doc(db, "rooms", roomId, "messages", messageId));
 }
 
+export function createMediaMessage(data) {
+  return callBackend("createMediaMessage", data);
+}
+
+export function processVoiceNote(roomId, messageId) {
+  return callBackend("processVoiceNote", { roomId, messageId });
+}
+
+export function deleteMediaMessage(roomId, messageId) {
+  return callBackend("deleteMediaMessage", { roomId, messageId });
+}
+
 export function retryTranslation(roomId, messageId) {
   return callBackend("retryTranslation", { roomId, messageId });
 }
 
 export function requestTranslation(roomId, messageId) {
   return callBackend("translateMessage", { roomId, messageId });
+}
+
+export function editMessage(roomId, messageId, sourceText) {
+  return callBackend("editMessage", { roomId, messageId, sourceText });
+}
+
+export function reactToMessage(roomId, messageId, emoji) {
+  return callBackend("reactToMessage", { roomId, messageId, emoji });
+}
+
+export function markRoomRead(roomId, uid, messageId) {
+  return setDoc(doc(db, "rooms", roomId, "reads", uid), {
+    uid,
+    lastReadMessageId: messageId,
+    readAt: serverTimestamp()
+  });
+}
+
+export function watchPartnerRead(roomId, partnerUid, callback, onError) {
+  return onSnapshot(doc(db, "rooms", roomId, "reads", partnerUid), snapshot => {
+    callback(snapshot.exists() ? snapshot.data() : null);
+  }, onError);
+}
+
+export function setTyping(roomId, uid, isTyping) {
+  return setDoc(doc(db, "rooms", roomId, "typing", uid), {
+    uid,
+    isTyping,
+    updatedAt: serverTimestamp()
+  });
+}
+
+export function watchPartnerTyping(roomId, partnerUid, callback, onError) {
+  return onSnapshot(doc(db, "rooms", roomId, "typing", partnerUid), snapshot => {
+    callback(snapshot.exists() ? snapshot.data() : null);
+  }, onError);
 }

@@ -201,6 +201,64 @@ function messageCoordinates(data) {
   return { roomId, messageId };
 }
 
+const MESSAGE_REACTIONS = new Set(["❤️", "👍", "😂", "😮", "😢", "🙏"]);
+
+async function editableMessage(uid, data, operation) {
+  const { roomId, messageId } = messageCoordinates(data);
+  const db = adminDb();
+  const roomRef = db.doc(`rooms/${roomId}`);
+  const messageRef = roomRef.collection("messages").doc(messageId);
+  await db.runTransaction(async transaction => {
+    const [roomSnapshot, messageSnapshot] = await Promise.all([transaction.get(roomRef), transaction.get(messageRef)]);
+    const room = roomSnapshot.data();
+    if (!roomSnapshot.exists || !room.active || !room.participants.includes(uid)) {
+      throw new ApiError(403, "permission-denied", "You cannot change this message.");
+    }
+    if (!messageSnapshot.exists) throw new ApiError(404, "not-found", "Message not found.");
+    await operation({ transaction, messageRef, message: messageSnapshot.data() });
+  });
+  return { roomId, messageId };
+}
+
+export async function editMessage(uid, data) {
+  const sourceText = String(data?.sourceText || "").trim();
+  if (!sourceText || sourceText.length > 4000) {
+    throw new ApiError(400, "invalid-argument", "Message text must be between 1 and 4,000 characters.");
+  }
+  const coordinates = await editableMessage(uid, data, ({ transaction, messageRef, message }) => {
+    if (message.senderUid !== uid) throw new ApiError(403, "permission-denied", "Only the sender can edit this message.");
+    if (message.sourceText === sourceText) return;
+    transaction.update(messageRef, {
+      sourceText,
+      translatedText: "",
+      translationStatus: "pending",
+      translationStartedAt: FieldValue.delete(),
+      translationClaimId: FieldValue.delete(),
+      translationLeaseExpiresAt: FieldValue.delete(),
+      translatedAt: FieldValue.delete(),
+      error: null,
+      retryCount: 0,
+      editedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+  });
+  return processTranslation(uid, coordinates, false);
+}
+
+export async function reactToMessage(uid, data) {
+  const emoji = String(data?.emoji || "");
+  if (emoji && !MESSAGE_REACTIONS.has(emoji)) {
+    throw new ApiError(400, "invalid-argument", "That reaction is not supported.");
+  }
+  await editableMessage(uid, data, ({ transaction, messageRef, message }) => {
+    const reactions = { ...(message.reactions || {}) };
+    if (emoji) reactions[uid] = emoji;
+    else delete reactions[uid];
+    transaction.update(messageRef, { reactions, updatedAt: FieldValue.serverTimestamp() });
+  });
+  return { ok: true };
+}
+
 async function enforceRateLimit(uid, bucket, limit) {
   const db = adminDb();
   const now = Date.now();
@@ -212,30 +270,6 @@ async function enforceRateLimit(uid, bucket, limit) {
     const count = inWindow ? Number(existing.count || 0) : 0;
     if (count >= limit) throw new ApiError(429, "resource-exhausted", "Too many requests. Wait a minute and try again.");
     transaction.set(ref, { uid, bucket, count: count + 1, windowStartedAt: inWindow ? existing.windowStartedAt : now, updatedAt: FieldValue.serverTimestamp() });
-  });
-}
-
-function dailyTranslationLimit() {
-  const configured = Number.parseInt(process.env.OPENAI_DAILY_TRANSLATION_LIMIT || "200", 10);
-  return Number.isFinite(configured) && configured > 0 ? Math.min(configured, 100000) : 200;
-}
-
-async function enforceDailyTranslationLimit() {
-  const db = adminDb();
-  const day = new Date().toISOString().slice(0, 10);
-  const ref = db.doc("usageLimits/openaiTranslationsDaily");
-  await db.runTransaction(async transaction => {
-    const snapshot = await transaction.get(ref);
-    const existing = snapshot.data() || {};
-    const count = existing.day === day ? Number(existing.count || 0) : 0;
-    if (count >= dailyTranslationLimit()) {
-      throw new ApiError(429, "resource-exhausted", "The daily translation limit has been reached.");
-    }
-    transaction.set(ref, {
-      day,
-      count: count + 1,
-      updatedAt: FieldValue.serverTimestamp()
-    });
   });
 }
 
@@ -313,16 +347,6 @@ export async function processTranslation(uid, data, retry = false) {
       translationStatus: "error", error: { code: "invalid-message", message: "Message validation failed." }
     });
     throw new ApiError(400, "invalid-message", "Message validation failed.");
-  }
-
-  try {
-    await enforceDailyTranslationLimit();
-  } catch (error) {
-    await finishTranslationClaim(messageRef, claimId, {
-      translationStatus: "error",
-      error: { code: "resource-exhausted", message: error?.message || "The daily translation limit has been reached." }
-    });
-    throw error;
   }
 
   let translatedText;

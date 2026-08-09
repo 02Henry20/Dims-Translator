@@ -40,3 +40,16 @@ export function compareMessages(a, b) {
 export function canRetryTranslation(message) {
   return message?.translationStatus === "error";
 }
+
+export function isMessageRead(messages, messageId, lastReadMessageId) {
+  const messageIndex = messages.findIndex(message => message.id === messageId);
+  const readIndex = messages.findIndex(message => message.id === lastReadMessageId);
+  return messageIndex >= 0 && readIndex >= messageIndex;
+}
+
+export function unreadMessagesAfter(messages, lastSeenMessageId, currentUid) {
+  const lastSeenIndex = messages.findIndex(message => message.id === lastSeenMessageId);
+  return messages.slice(lastSeenIndex + 1).filter(message =>
+    message.senderUid !== currentUid && message.translationStatus === "complete"
+  );
+}

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f4efe6" />
   <meta name="description" content="A private Korean and English conversation." />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; img-src 'self' data:; style-src 'self'; script-src 'self' https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://vercel.com https://*.googleapis.com https://*.firebaseio.com https://*.blob.vercel-storage.com wss://*.firebaseio.com; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; frame-src https://*.firebaseapp.com https://apis.google.com; object-src 'none'; base-uri 'none'; form-action 'self'" />
   <meta property="og:title" content="DIMS — Korean ↔ English" />
   <meta property="og:description" content="One conversation. Two languages." />
   <meta property="og:type" content="website" />
@@ -16,15 +16,26 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=20260809-2" />
+  <link rel="stylesheet" href="styles.css?v=20260810-11" />
 </head>
 <body>
+  <div class="splash-screen" id="splashScreen" role="status" aria-label="Starting DIMS">
+    <div class="splash-dialogue" aria-hidden="true">
+      <span class="splash-language splash-language-en">EN</span>
+      <span class="splash-bridge"><i></i></span>
+      <span class="splash-language splash-language-ko" lang="ko">한</span>
+    </div>
+    <div class="splash-wordmark">
+      <strong>DIMS</strong>
+      <span>One conversation. Two languages.</span>
+    </div>
+  </div>
   <div class="app" id="app">
     <header class="chat-header">
       <div class="chat-identity">
         <span class="avatar" aria-hidden="true">딤</span>
         <div class="identity-copy">
-          <strong class="identity-title">DIMS</strong>
+          <strong class="identity-title" id="chatTitle">DIMS</strong>
           <span class="sync-label" id="syncLabel" aria-live="polite">Not connected</span>
         </div>
       </div>
@@ -62,6 +73,10 @@
       <section class="message-list" id="messageList" aria-label="Messages" aria-live="polite"></section>
     </main>
 
+    <button class="jump-to-latest" id="jumpToLatestButton" type="button" aria-label="Jump to latest messages" hidden>
+      <span aria-hidden="true">↓</span><b id="jumpToLatestLabel">New</b>
+    </button>
+
     <footer class="composer-shell">
       <div class="reply-composer" id="replyComposer" hidden>
         <div>
@@ -70,15 +85,61 @@
         </div>
         <button id="cancelReplyButton" type="button" aria-label="Cancel reply">×</button>
       </div>
+      <div class="voice-recorder" id="voiceRecorder" hidden>
+        <button class="voice-delete-button" id="cancelRecordingButton" type="button" aria-label="Cancel recording"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h8m-7 0 .7 12h4.6L15 7m-5-3h4l1 3H9l1-3Z" /></svg></button>
+        <div class="voice-recording-status" role="status">
+          <span class="recording-dot" aria-hidden="true"></span>
+          <strong id="recordingTime">0:00</strong>
+          <span class="voice-waveform recording" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="sr-only" id="recordingLabel">Recording voice note</span>
+        </div>
+        <button class="voice-stop-button" id="stopRecordingButton" type="button" aria-label="Stop and preview recording"><span aria-hidden="true"></span></button>
+        <button class="voice-send-button" id="sendRecordingButton" type="button" aria-label="Send voice note">↑</button>
+      </div>
+      <div class="voice-preview" id="voicePreview" hidden>
+        <button class="voice-delete-button" id="discardVoiceButton" type="button" aria-label="Discard voice note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7h8m-7 0 .7 12h4.6L15 7m-5-3h4l1 3H9l1-3Z" /></svg></button>
+        <div class="voice-preview-player">
+          <span class="voice-waveform" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <audio id="voicePreviewAudio" controls aria-label="Voice note preview"></audio>
+        </div>
+        <button class="voice-send-button" id="sendVoiceButton" type="button" aria-label="Send voice note">↑</button>
+      </div>
       <form class="composer" id="composerForm">
+        <button class="composer-tool" id="attachmentButton" type="button" aria-label="Add photo, audio, or file">＋</button>
         <label class="sr-only" for="messageInput">Message</label>
-        <textarea id="messageInput" rows="1" maxlength="4000" enterkeyhint="send" placeholder="Message" autocomplete="off"></textarea>
+        <textarea id="messageInput" rows="1" maxlength="4000" enterkeyhint="enter" placeholder="Message" autocomplete="off"></textarea>
+        <button class="composer-tool emoji-button" id="emojiButton" type="button" aria-label="Add emoji">☺</button>
+        <button class="composer-tool voice-button" id="recordVoiceButton" type="button" aria-label="Record a voice note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a4 4 0 0 0 4-4V7a4 4 0 1 0-8 0v4a4 4 0 0 0 4 4Zm-7-4a7 7 0 0 0 14 0M12 18v3m-3 0h6" /></svg></button>
         <button class="send-button" id="sendButton" type="submit" aria-label="Send message" disabled>
           <span aria-hidden="true">↑</span>
         </button>
       </form>
+      <section class="emoji-keyboard" id="emojiPicker" aria-label="Emoji keyboard" hidden>
+        <div class="emoji-search-row">
+          <span aria-hidden="true">⌕</span>
+          <label class="sr-only" for="emojiSearch">Search emojis</label>
+          <input id="emojiSearch" type="search" placeholder="Search emoji" autocomplete="off" />
+        </div>
+        <nav class="emoji-categories" id="emojiCategoryTabs" aria-label="Emoji categories"></nav>
+        <div class="emoji-grid" id="emojiGrid" role="listbox" aria-label="Emojis"></div>
+      </section>
+      <input id="galleryInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden />
+      <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden />
+      <input id="audioInput" type="file" accept="audio/*" hidden />
+      <input id="fileInput" type="file" accept=".pdf,.txt,.csv,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx" hidden />
     </footer>
   </div>
+
+  <div class="message-actions-backdrop" id="attachmentBackdrop" hidden></div>
+  <section class="attachment-sheet" id="attachmentSheet" role="dialog" aria-modal="true" aria-label="Send an attachment" hidden>
+    <header><strong>Share</strong><button id="closeAttachmentSheet" type="button" aria-label="Close attachment menu">×</button></header>
+    <div class="attachment-options">
+      <button type="button" data-attachment="gallery"><span class="attachment-icon photo-icon">▧</span><b>Gallery</b></button>
+      <button type="button" data-attachment="camera"><span class="attachment-icon camera-icon">◉</span><b>Camera</b></button>
+      <button type="button" data-attachment="audio"><span class="attachment-icon audio-icon">♫</span><b>Audio</b></button>
+      <button type="button" data-attachment="file"><span class="attachment-icon file-icon">⌑</span><b>Document</b></button>
+    </div>
+  </section>
 
   <div class="sheet-backdrop" id="settingsBackdrop" hidden></div>
   <section class="settings-sheet" id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
@@ -110,6 +171,13 @@
       </div>
     </section>
 
+    <section class="settings-section" id="partnerNicknameSection" hidden>
+      <h3>Partner nickname</h3>
+      <p>Saved only on this device.</p>
+      <label class="sr-only" for="partnerNickname">Partner nickname</label>
+      <input id="partnerNickname" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Mina" />
+    </section>
+
     <section class="settings-section">
       <div class="section-heading">
         <div>
@@ -137,7 +205,37 @@
     <button class="install-button" id="installButton" type="button" hidden>Install DIMS</button>
   </section>
 
+  <div class="message-actions-backdrop" id="messageActionsBackdrop" hidden></div>
+  <section class="message-actions" id="messageActions" role="dialog" aria-modal="true" aria-label="Message options" hidden>
+    <div class="reaction-picker" aria-label="React to message">
+      <button type="button" data-reaction="❤️" aria-label="Love">❤️</button>
+      <button type="button" data-reaction="👍" aria-label="Like">👍</button>
+      <button type="button" data-reaction="😂" aria-label="Laugh">😂</button>
+      <button type="button" data-reaction="😮" aria-label="Surprised">😮</button>
+      <button type="button" data-reaction="😢" aria-label="Sad">😢</button>
+      <button type="button" data-reaction="🙏" aria-label="Thanks">🙏</button>
+    </div>
+    <button id="messageActionReply" type="button">Reply</button>
+    <button id="messageActionCopy" type="button">Copy message</button>
+    <button id="messageActionDetails" type="button">Message details</button>
+    <button id="messageActionEdit" type="button">Edit message</button>
+    <button id="messageActionDelete" class="danger-action" type="button">Delete message</button>
+    <button id="closeMessageActions" class="cancel-action" type="button">Cancel</button>
+  </section>
+
+  <div class="message-details-backdrop" id="messageDetailsBackdrop" hidden></div>
+  <section class="message-details-sheet" id="messageDetailsSheet" role="dialog" aria-modal="true" aria-labelledby="messageDetailsTitle" hidden>
+    <header>
+      <div>
+        <small>Conversation record</small>
+        <h2 id="messageDetailsTitle">Message details</h2>
+      </div>
+      <button id="closeMessageDetails" type="button" aria-label="Close message details">×</button>
+    </header>
+    <div class="message-details-content" id="messageDetailsContent"></div>
+  </section>
+
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script type="module" src="app.js?v=20260809-5"></script>
+  <script type="module" src="app.js?v=20260810-15"></script>
 </body>
 </html>

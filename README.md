@@ -1,6 +1,6 @@
 # DIMS
 
-DIMS is a private mobile-first chat for exactly one English speaker and one Korean speaker. It uses Firebase Spark for anonymous identity, realtime Firestore data, offline persistence, and FCM; Vercel Hobby hosts both the vanilla PWA and its trusted Node.js API; OpenAI performs server-side translation.
+DIMS is a private mobile-first chat for exactly one English speaker and one Korean speaker. It uses Firebase Spark for anonymous identity, realtime Firestore data, offline persistence, and FCM; Vercel Hobby hosts the vanilla PWA, trusted Node.js API, and private media; OpenAI performs server-side translation and voice-note transcription.
 
 ## Architecture
 
@@ -15,6 +15,8 @@ Vercel Node Functions
   ├─ create profile/public DIMS ID
   ├─ pair/disconnect users transactionally
   ├─ claim/translate/retry messages idempotently
+  ├─ authorize private Vercel Blob uploads/downloads
+  ├─ transcribe and translate voice notes
   └─ register tokens and send FCM notifications
 ```
 
@@ -29,7 +31,6 @@ publicIds/{DIMS-ID}                 Admin SDK only; public-ID lookup
 rooms/{roomId}                      exactly two participants/languages
 rooms/{roomId}/messages/{messageId} source, reply, translation state/timestamps
 rateLimits/{uid_minute}             Admin SDK only; OpenAI abuse protection
-usageLimits/openaiTranslationsDaily Admin SDK only; global daily OpenAI ceiling
 ```
 
 If the Firebase project is shared with another app, merge `firestore.rules` with that app's existing rules before deployment. Deploying a rules file replaces the database's whole ruleset.
@@ -51,22 +52,21 @@ Vercel environment variables:
 FIREBASE_SERVICE_ACCOUNT_BASE64=<base64 of dedicated service-account JSON>
 OPENAI_API_KEY=<server-only OpenAI key>
 OPENAI_MODEL=gpt-4.1-mini
-OPENAI_DAILY_TRANSLATION_LIMIT=200
+OPENAI_TRANSCRIPTION_MODEL=gpt-4o-mini-transcribe
+BLOB_READ_WRITE_TOKEN=<added automatically when the Blob store is connected>
 ```
 
-Add all four to both `production` and `development`. Never use a `VITE_` prefix, commit `.env.local`, or put these values in browser code.
-
-`OPENAI_DAILY_TRANSLATION_LIMIT` is a simple project-wide daily ceiling and defaults to 200.
+Add the OpenAI and Firebase values to both `production` and `development`. Connect the private `dims-media` Blob store to both environments so Vercel adds its token automatically. Never use a `VITE_` prefix, commit `.env.local`, or put these values in browser code.
 
 ```sh
 npx vercel env add FIREBASE_SERVICE_ACCOUNT_BASE64 production
 npx vercel env add OPENAI_API_KEY production
 npx vercel env add OPENAI_MODEL production
-npx vercel env add OPENAI_DAILY_TRANSLATION_LIMIT production
+npx vercel env add OPENAI_TRANSCRIPTION_MODEL production
 npx vercel env add FIREBASE_SERVICE_ACCOUNT_BASE64 development
 npx vercel env add OPENAI_API_KEY development
 npx vercel env add OPENAI_MODEL development
-npx vercel env add OPENAI_DAILY_TRANSLATION_LIMIT development
+npx vercel env add OPENAI_TRANSCRIPTION_MODEL development
 npx vercel env pull .env.local --environment=development
 ```
 

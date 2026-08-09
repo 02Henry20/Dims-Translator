@@ -8,3 +8,4 @@ ui-debug.log
 .firebase/
 .vercel
 .env*.local
+.env*

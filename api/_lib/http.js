@@ -14,7 +14,7 @@ function setHeaders(response) {
   response.setHeader("X-Content-Type-Options", "nosniff");
 }
 
-async function authenticatedUid(request) {
+export async function authenticatedUid(request) {
   const authorization = String(request.headers.authorization || "");
   const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) throw new ApiError(401, "unauthenticated", "Authentication is required.");

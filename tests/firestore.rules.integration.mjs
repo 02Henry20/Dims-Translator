@@ -82,3 +82,17 @@ test("clients cannot change backend translation fields and only senders delete",
   await assertSucceeds(deleteDoc(senderRef));
   assert.ok(messageId);
 });
+
+test("participants can update only their own read and typing state", async () => {
+  const participant = environment.authenticatedContext("a").firestore();
+  const otherParticipant = environment.authenticatedContext("b").firestore();
+  const outsider = environment.authenticatedContext("c").firestore();
+  const readRef = doc(participant, `rooms/${roomId}/reads/a`);
+  const typingRef = doc(participant, `rooms/${roomId}/typing/a`);
+
+  await assertSucceeds(setDoc(readRef, { uid: "a", lastReadMessageId: "message-1", readAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(typingRef, { uid: "a", isTyping: true, updatedAt: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(otherParticipant, `rooms/${roomId}/reads/a`)));
+  await assertFails(setDoc(doc(otherParticipant, `rooms/${roomId}/typing/a`), { uid: "b", isTyping: true, updatedAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(outsider, `rooms/${roomId}/reads/a`)));
+});

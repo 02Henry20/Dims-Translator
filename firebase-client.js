@@ -9,13 +9,15 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   enableIndexedDbPersistence,
-  getFirestore
+  initializeFirestore
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { firebaseConfig } from "./config.js";
 
 export const firebaseApp = initializeApp(firebaseConfig);
 export const auth = getAuth(firebaseApp);
-export const db = getFirestore(firebaseApp);
+export const db = initializeFirestore(firebaseApp, {
+  experimentalAutoDetectLongPolling: true
+});
 
 enableIndexedDbPersistence(db).catch(error => {
   if (!new Set(["failed-precondition", "unimplemented"]).has(error?.code)) {
@@ -30,7 +32,12 @@ const BACKEND_ROUTES = {
   disconnectPairing: ["/api/pairing", "disconnect"],
   translateMessage: ["/api/messages", "translate"],
   retryTranslation: ["/api/messages", "retry"],
+  editMessage: ["/api/messages", "edit"],
+  reactToMessage: ["/api/messages", "react"],
   registerPushToken: ["/api/notifications", "register"]
+  ,createMediaMessage: ["/api/media", "create"]
+  ,processVoiceNote: ["/api/media", "process"]
+  ,deleteMediaMessage: ["/api/media", "delete"]
 };
 
 export async function callBackend(name, data = {}) {
@@ -62,6 +69,21 @@ export async function callBackend(name, data = {}) {
     throw error;
   }
   return payload;
+}
+
+export async function backendAuthToken(forceRefresh = false) {
+  if (!auth.currentUser) throw Object.assign(new Error("Authentication is required."), { code: "functions/unauthenticated" });
+  return getIdToken(auth.currentUser, forceRefresh);
+}
+
+export async function fetchBackendMedia(roomId, messageId) {
+  const execute = async forceRefresh => fetch(`/api/media?roomId=${encodeURIComponent(roomId)}&messageId=${encodeURIComponent(messageId)}`, {
+    headers: { Authorization: `Bearer ${await backendAuthToken(forceRefresh)}` }
+  });
+  let response = await execute(false);
+  if (response.status === 401) response = await execute(true);
+  if (!response.ok) throw new Error("Could not load this attachment.");
+  return response.blob();
 }
 
 export async function ensureAnonymousUser() {

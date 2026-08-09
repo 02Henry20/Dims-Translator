@@ -3,20 +3,24 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "22.x" },
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev:frontend": "npm run build && node scripts/serve.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:rules": "firebase emulators:exec --only firestore \"node --test tests/firestore.rules.integration.mjs\"",
     "build": "node scripts/build.mjs",
-    "check": "npm test && node --check app.js && node --check api/profile.js && node --check api/pairing.js && node --check api/messages.js && node --check api/notifications.js && npm run build"
+    "check": "npm test && node --check app.js && node --check api/profile.js && node --check api/pairing.js && node --check api/messages.js && node --check api/media.js && node --check api/media-upload.js && node --check api/notifications.js && npm run build"
   },
   "dependencies": {
+    "@vercel/blob": "^2.7.0",
     "firebase-admin": "^13.6.0",
     "openai": "^5.12.2"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",
+    "esbuild": "^0.28.2",
     "firebase": "^11.10.0",
     "firebase-tools": "^15.26.0"
   },
