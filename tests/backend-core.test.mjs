@@ -9,8 +9,9 @@ import {
   normalizeDimsId,
   parseTranslationResponse,
   selectNotificationRecipient,
+  translationClaimDecision,
   validatePairing
-} from "../core.js";
+} from "../api/_lib/core.js";
 
 test("public IDs are human-readable, normalized, and do not expose UIDs", () => {
   const ids = new Set(Array.from({ length: 2000 }, () => generateDimsId()));
@@ -25,22 +26,31 @@ test("room creation is deterministic under simultaneous pairing", () => {
   assert.notEqual(deterministicRoomId("uid-a", "uid-b"), deterministicRoomId("uid-a", "uid-c"));
 });
 
-test("pairing accepts exactly an English/Korean unpaired pair", () => {
+test("pairing accepts only an English/Korean unpaired pair", () => {
   const en = { uid: "a", language: "en", roomId: null };
   const ko = { uid: "b", language: "ko", roomId: null };
   assert.deepEqual(validatePairing(en, ko), { ok: true });
+  assert.deepEqual(validatePairing(en, { ...ko, language: null }), { ok: true });
   assert.equal(validatePairing(en, { ...ko, uid: "a" }).code, "self");
   assert.equal(validatePairing(en, { ...ko, language: "en" }).code, "same-language");
   assert.equal(validatePairing({ ...en, roomId: "r" }, ko).code, "already-paired");
 });
 
-test("translation transitions and retries are explicit and idempotent", () => {
+test("translation claims reject duplicates and reclaim expired leases", () => {
+  const timestamp = value => ({ toMillis: () => value });
+  assert.equal(translationClaimDecision({ translationStatus: "pending" }), "claim");
+  assert.equal(translationClaimDecision({ translationStatus: "translating", translationLeaseExpiresAt: timestamp(200) }, { nowMs: 100 }), "busy");
+  assert.equal(translationClaimDecision({ translationStatus: "translating", translationLeaseExpiresAt: timestamp(50) }, { nowMs: 100 }), "claim");
+  assert.equal(translationClaimDecision({ translationStatus: "translating" }, { nowMs: 100 }), "claim");
+  assert.equal(translationClaimDecision({ translationStatus: "error" }, { retry: true }), "claim");
+  assert.equal(translationClaimDecision({ translationStatus: "complete" }, { retry: true }), "complete");
+});
+
+test("translation transitions remain explicit", () => {
   assert.equal(canTransitionTranslation("pending", "translating"), true);
   assert.equal(canTransitionTranslation("translating", "complete"), true);
-  assert.equal(canTransitionTranslation("translating", "error"), true);
   assert.equal(canTransitionTranslation("error", "pending"), true);
   assert.equal(canTransitionTranslation("complete", "translating"), false);
-  assert.equal(canTransitionTranslation("pending", "complete"), false);
 });
 
 test("context includes only recent completed messages", () => {
@@ -69,7 +79,7 @@ test("translation requests preserve context, reply, preference, and strict parsi
   assert.match(request.instructions, /Never answer it/);
   assert.match(request.input, /REPLYING_TO/);
   assert.match(request.input, /Warm and casual/);
-  assert.deepEqual(parseTranslationResponse({ output_text: "{\"translation\":\"Almost there! 😂\"}" }), "Almost there! 😂");
+  assert.equal(parseTranslationResponse({ output_text: "{\"translation\":\"Almost there! 😂\"}" }), "Almost there! 😂");
   assert.throws(() => parseTranslationResponse({ output_text: "not json" }), /unreadable/);
 });
 

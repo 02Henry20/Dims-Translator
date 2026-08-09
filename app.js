@@ -1,5 +1,11 @@
 import { ensureAnonymousUser } from "./firebase-client.js";
-import { createMessage, deleteMessage as removeMessage, retryTranslation, watchMessages } from "./chat-service.js";
+import {
+  createMessage,
+  deleteMessage as removeMessage,
+  requestTranslation,
+  retryTranslation,
+  watchMessages
+} from "./chat-service.js";
 import { disconnectPairing, ensureProfile, pairWithDimsId, saveProfile, watchProfile } from "./profile.js";
 import { enableNotifications, notificationCapability } from "./notifications.js";
 import {
@@ -31,8 +37,28 @@ const state = {
   toastTimer: null,
   installPrompt: null,
   lastSnapshotAt: 0,
-  onlineRetried: new Set()
+  onlineRetried: new Set(),
+  retryingMessages: new Set(),
+  translationNudges: new Map()
 };
+
+function nudgeTranslations(messages = state.messages) {
+  const roomId = state.profile?.roomId;
+  if (!roomId || !navigator.onLine) return;
+  const now = Date.now();
+  for (const message of messages) {
+    const needsTranslation = new Set(["pending", "translating"]).has(message.translationStatus);
+    const needsNotification = message.translationStatus === "complete"
+      && new Set(["pending", "sending"]).has(message.notificationStatus);
+    if (message.localPending || (!needsTranslation && !needsNotification)) continue;
+    const lastNudge = state.translationNudges.get(message.id) || 0;
+    if (now - lastNudge < 30000) continue;
+    state.translationNudges.set(message.id, now);
+    requestTranslation(roomId, message.id).catch(error => {
+      console.warn("Translation request failed", { messageId: message.id, code: error?.code });
+    });
+  }
+}
 
 function showToast(message) {
   window.clearTimeout(state.toastTimer);
@@ -162,6 +188,7 @@ function attachGestures(row, bubble, message) {
     holdTriggered = false;
   };
   bubble.addEventListener("pointerdown", event => {
+    if (event.target.closest("button")) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     pointerId = event.pointerId;
     startX = event.clientX;
@@ -190,6 +217,7 @@ function attachGestures(row, bubble, message) {
   bubble.addEventListener("pointerup", event => { if (event.pointerId === pointerId) reset(!holdTriggered && Math.abs(offset) >= 52); });
   bubble.addEventListener("pointercancel", () => reset(false));
   bubble.addEventListener("keydown", event => {
+    if (event.target.closest("button")) return;
     if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setReplyTarget(message); }
     if (own && event.key === "Delete") { event.preventDefault(); handleDelete(message); }
   });
@@ -199,6 +227,8 @@ function attachGestures(row, bubble, message) {
 function createMessageRow(message) {
   const own = message.senderUid === state.user?.uid;
   const status = message.translationStatus || "pending";
+  const retrying = state.retryingMessages.has(message.id)
+    || (status === "translating" && Number(message.retryCount || 0) > 0);
   const row = document.createElement("article");
   row.className = `message-row ${own ? "own" : "incoming"}`;
   row.dataset.messageId = message.id;
@@ -234,17 +264,29 @@ function createMessageRow(message) {
   } else body.textContent = visible;
   bubble.append(body);
 
-  if (canRetryTranslation(message)) {
+  if (retrying) {
+    const retryStatus = document.createElement("span");
+    retryStatus.className = "translation-retry-status";
+    retryStatus.setAttribute("role", "status");
+    retryStatus.textContent = "Retrying translation…";
+    bubble.append(retryStatus);
+  }
+
+  if (canRetryTranslation(message) && !retrying) {
     const retry = document.createElement("button");
     retry.className = "translation-retry";
     retry.type = "button";
     retry.textContent = "Retry translation";
     retry.addEventListener("click", async event => {
       event.stopPropagation();
-      retry.disabled = true;
-      retry.textContent = "Retrying…";
+      state.retryingMessages.add(message.id);
+      renderMessages();
       try { await retryTranslation(state.profile.roomId, message.id); }
-      catch (error) { showToast(friendlyError(error, "Could not retry translation.")); retry.disabled = false; retry.textContent = "Retry translation"; }
+      catch (error) { showToast(friendlyError(error, "Could not retry translation.")); }
+      finally {
+        state.retryingMessages.delete(message.id);
+        renderMessages();
+      }
     });
     bubble.append(retry);
   }
@@ -270,8 +312,12 @@ function createMessageRow(message) {
 
 function renderMessages() {
   elements.messageList.replaceChildren();
+  const visibleMessages = state.messages.filter(message => {
+    if (message.senderUid === state.user?.uid) return true;
+    return !new Set(["pending", "translating"]).has(message.translationStatus);
+  });
   let previousDay = "";
-  for (const message of state.messages) {
+  for (const message of visibleMessages) {
     const date = messageDate(message);
     const day = date.toDateString();
     if (day !== previousDay) {
@@ -283,7 +329,7 @@ function renderMessages() {
     }
     elements.messageList.append(createMessageRow(message));
   }
-  elements.emptyChat.hidden = !state.profile?.roomId || state.messages.length > 0;
+  elements.emptyChat.hidden = !state.profile?.roomId || visibleMessages.length > 0;
   renderReplyComposer();
   requestAnimationFrame(() => { elements.chat.scrollTop = elements.chat.scrollHeight; });
 }
@@ -293,6 +339,7 @@ function subscribeToRoom(roomId) {
   state.unsubscribeMessages = null;
   state.subscribedRoomId = roomId || null;
   state.messages = [];
+  state.translationNudges.clear();
   renderMessages();
   if (!roomId) return;
   state.unsubscribeMessages = watchMessages(roomId, messages => {
@@ -300,6 +347,7 @@ function subscribeToRoom(roomId) {
     state.lastSnapshotAt = Date.now();
     renderMessages();
     updateSyncLabel();
+    nudgeTranslations(messages);
   }, error => {
     console.error("Message sync failed", error?.code);
     elements.syncLabel.textContent = "Sync unavailable";
@@ -341,8 +389,7 @@ elements.pairingForm.addEventListener("submit", async event => {
   elements.connectButton.textContent = "Connecting…";
   elements.pairingMessage.textContent = "";
   try {
-    await saveProfile(language, state.profile?.translationPreference || "");
-    await pairWithDimsId(dimsId);
+    await pairWithDimsId(dimsId, language, state.profile?.translationPreference || "");
     elements.partnerDimsId.value = "";
     showToast("Connected. You can start chatting.");
   } catch (error) {
@@ -364,8 +411,14 @@ elements.composerForm.addEventListener("submit", async event => {
   renderReplyComposer();
   updateComposer();
   try {
-    await createMessage({ roomId: state.profile.roomId, uid: state.user.uid, language: state.profile.language, sourceText, replyTo });
-    console.info("Message submitted", { roomId: state.profile.roomId });
+    const roomId = state.profile.roomId;
+    const messageId = await createMessage({ roomId, uid: state.user.uid, language: state.profile.language, sourceText, replyTo });
+    state.translationNudges.set(messageId, Date.now());
+    requestTranslation(roomId, messageId).catch(error => {
+      state.translationNudges.delete(messageId);
+      console.warn("Immediate translation request failed", { messageId, code: error?.code });
+    });
+    console.info("Message submitted", { roomId, messageId });
   } catch (error) {
     console.error("Message submission failed", error?.code);
     if (!elements.messageInput.value) elements.messageInput.value = sourceText;
@@ -427,6 +480,7 @@ elements.partnerDimsId.addEventListener("input", () => {
 
 window.addEventListener("online", () => {
   updateSyncLabel();
+  nudgeTranslations();
   for (const message of state.messages.filter(canRetryTranslation)) {
     if (state.onlineRetried.has(message.id)) continue;
     state.onlineRetried.add(message.id);
@@ -489,3 +543,5 @@ updateComposer();
 renderReplyComposer();
 updateSyncLabel();
 start();
+
+window.setInterval(() => nudgeTranslations(), 30000);

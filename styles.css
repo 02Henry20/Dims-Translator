@@ -856,6 +856,14 @@ button:disabled,
   opacity: 0.72;
 }
 
+.translation-retry-status {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.72rem;
+  font-style: italic;
+  opacity: 0.72;
+}
+
 .login-form button,
 .save-settings-button,
 .install-button,

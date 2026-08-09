@@ -1,86 +1,119 @@
 # DIMS
 
-DIMS is a private, mobile-first chat for exactly one English speaker and one Korean speaker. Each phone silently receives an anonymous Firebase identity and a shareable public ID. Pair once, then reopen directly into the same realtime conversation.
+DIMS is a private mobile-first chat for exactly one English speaker and one Korean speaker. It uses Firebase Spark for anonymous identity, realtime Firestore data, offline persistence, and FCM; Vercel Hobby hosts both the vanilla PWA and its trusted Node.js API; OpenAI performs server-side translation.
 
 ## Architecture
 
-- The static PWA uses Firebase Anonymous Auth, Firestore realtime listeners, offline persistence, and FCM Web Push.
-- Callable Cloud Functions exclusively create profiles/public IDs, update preferences, pair/disconnect users, retry translations, and register private device tokens.
-- A Firestore trigger independently claims each pending message, loads recent context, calls OpenAI, updates that same message, and notifies only the recipient.
-- Firestore rules let clients read only their own profile and active room. Clients may create a strictly shaped `pending` message as themselves or delete their own message; backend fields cannot be changed by clients.
+```text
+Browser (Vercel static PWA)
+  ├─ Firebase Anonymous Auth
+  ├─ Firestore realtime/offline message UI
+  └─ Authenticated same-origin /api calls
 
-## Firestore data model
+Vercel Node Functions
+  ├─ verify Firebase ID token
+  ├─ create profile/public DIMS ID
+  ├─ pair/disconnect users transactionally
+  ├─ claim/translate/retry messages idempotently
+  └─ register tokens and send FCM notifications
+```
+
+Messages are created directly in Firestore as `pending`, so they render immediately and can queue offline. Once Firestore confirms a pending write, either participant asks `/api/messages` to process it. A claim ID and expiring lease prevent duplicate translations and recover interrupted Vercel invocations.
+
+## Firestore data
 
 ```text
-users/{uid}                         private profile (owner-readable)
-users/{uid}/devices/{tokenHash}     Admin SDK only; raw FCM token
-publicIds/{DIMS-ID}                 Admin SDK only; public-ID → UID lookup
-rooms/{deterministicRoomId}         exactly two UIDs, languages, active state
-rooms/{roomId}/messages/{messageId} source, translation state, reply, timestamps
+users/{uid}                         owner-readable private profile
+users/{uid}/devices/{tokenHash}     Admin SDK only; FCM token
+publicIds/{DIMS-ID}                 Admin SDK only; public-ID lookup
+rooms/{roomId}                      exactly two participants/languages
+rooms/{roomId}/messages/{messageId} source, reply, translation state/timestamps
+rateLimits/{uid_minute}             Admin SDK only; OpenAI abuse protection
+usageLimits/openaiTranslationsDaily Admin SDK only; global daily OpenAI ceiling
 ```
 
-The old `dimsUsers/{uid}/messages` collection is unused. This v2 model intentionally starts clean; delete old prototype data before testing if it is no longer needed.
+If the Firebase project is shared with another app, merge `firestore.rules` with that app's existing rules before deployment. Deploying a rules file replaces the database's whole ruleset.
 
-## One-time Firebase setup
+## Required configuration
 
-1. Select the Firebase project and upgrade it to the Blaze plan (Cloud Functions and outbound OpenAI requests require billing).
-2. Authentication → Sign-in method: enable **Anonymous**. Email/password is not used.
-3. Create/enable Firestore in Native mode.
-4. Cloud Messaging → Web configuration: create a Web Push certificate. Copy its public VAPID key into `vapidPublicKey` in [`config.js`](./config.js). This key is public and safe in the browser.
-5. Ensure Cloud Messaging API, Cloud Functions, Cloud Build, Artifact Registry, and Secret Manager are enabled when Firebase prompts for them.
-6. Authentication → Settings → Authorized domains: add each development/production hostname.
-7. Install Firebase CLI and authenticate: `npm install`, then `npx firebase login` and `npx firebase use <project-id>`.
+Firebase Console:
 
-The Firebase web config in `config.js` and `sw.js` currently targets `weight-track-app-e0e2c`. If using a different project, replace the public web config in both files.
+1. Enable Authentication → Anonymous.
+2. Create Firestore in Native mode and remain on Spark.
+3. Add the Vercel hostname under Authentication → Authorized domains.
+4. For push, generate a Cloud Messaging Web Push certificate and place its public VAPID key in `config.js`.
 
-## Backend configuration and deployment
+The public Firebase Web config must match in both `config.js` and `sw.js`.
 
-Install function dependencies and create the OpenAI secret:
-
-```sh
-npm --prefix functions install
-npx firebase functions:secrets:set OPENAI_API_KEY
-```
-
-Set the server-only model parameter in `functions/.env.<project-id>`:
+Vercel environment variables:
 
 ```dotenv
-OPENAI_MODEL=gpt-5-mini
+FIREBASE_SERVICE_ACCOUNT_BASE64=<base64 of dedicated service-account JSON>
+OPENAI_API_KEY=<server-only OpenAI key>
+OPENAI_MODEL=gpt-4.1-mini
+OPENAI_DAILY_TRANSLATION_LIMIT=200
 ```
 
-Do not prefix this with `VITE_` or place it in frontend files. Deploy the trusted backend and rules:
+Add all four to both `production` and `development`. Never use a `VITE_` prefix, commit `.env.local`, or put these values in browser code.
+
+`OPENAI_DAILY_TRANSLATION_LIMIT` is a simple project-wide daily ceiling and defaults to 200.
 
 ```sh
-npx firebase deploy --only functions,firestore:rules,firestore:indexes
+npx vercel env add FIREBASE_SERVICE_ACCOUNT_BASE64 production
+npx vercel env add OPENAI_API_KEY production
+npx vercel env add OPENAI_MODEL production
+npx vercel env add OPENAI_DAILY_TRANSLATION_LIMIT production
+npx vercel env add FIREBASE_SERVICE_ACCOUNT_BASE64 development
+npx vercel env add OPENAI_API_KEY development
+npx vercel env add OPENAI_MODEL development
+npx vercel env add OPENAI_DAILY_TRANSLATION_LIMIT development
+npx vercel env pull .env.local --environment=development
 ```
 
-## Frontend development and deployment
+## Local development
 
 ```sh
-npm run dev
+npm install
+npx vercel link
+npx vercel env pull .env.local --environment=development
+npx vercel dev --listen 8080
+```
+
+Open `http://localhost:8080`. This starts both the frontend and the `/api` functions. Run that Vercel command directly—Vercel CLI rejects being launched from an npm `dev` script. `npm run dev:frontend` is only for frontend work and does not provide the API.
+
+## Validate and deploy
+
+Deploy only Firestore configuration to Firebase—never Functions or Hosting:
+
+```sh
 npm run check
-npx firebase deploy --only hosting
+npx firebase deploy --only firestore:rules,firestore:indexes
 ```
 
-`npm run build` writes the static site to `dist/`. Cloud Functions are deliberately excluded from that browser bundle.
+Deploy the complete app and API to Vercel:
+
+```sh
+npx vercel deploy
+npx vercel deploy --prod
+```
+
+The Vercel Hobby plan is intended for personal/non-commercial projects. If its included allowance is exhausted, availability can pause; Firebase Spark rejects over-quota operations rather than switching this project to Blaze. OpenAI remains the paid usage component.
 
 ## Tests
 
 ```sh
 npm test
-npm run test:rules
 npm run check
+npm run test:rules
 ```
 
-`test:rules` starts the Firestore emulator and verifies participant isolation, sender spoofing prevention, protected translation fields, and sender-only deletion. Backend unit tests cover public IDs, pairing, deterministic rooms, transitions/retry behavior, recent context, structured parsing, reply metadata, ordering, and notification recipient selection.
+The rule integration suite requires Java for the Firestore emulator. Unit and architecture tests cover public IDs, pairing, deterministic rooms, translation parsing/context, claim leases, retry decisions, API method/auth rejection, browser secret isolation, sender authorization assumptions, ordering, replies, and Firebase configuration parity.
 
 ## Two-phone push test
 
-1. Deploy functions, rules, and Hosting over HTTPS. iPhone/iPad Web Push requires installing the PWA to the Home Screen; Android Chrome can use the installed PWA or browser site.
-2. Open DIMS on both phones, choose opposite languages, and exchange the displayed DIMS IDs to pair.
-3. Open Settings on each phone and tap **Enable notifications**. Grant the OS/browser permission.
-4. Put Phone B in the background, send from Phone A, and confirm B receives the translated preview. Tap it to focus/open DIMS.
-5. Repeat in the other direction. Then keep B visibly open and send again: the app should show an in-app toast instead of a duplicate system notification.
-6. Deny notification permission on one device and confirm realtime chat and translation still work normally.
-
-For debugging, Cloud Functions logs include identity creation, pairing, message translation start/end/failure, push registration, and delivery counts. They never log the OpenAI secret or full provider error payloads.
+1. Deploy Firestore rules and Vercel production.
+2. Install/open the HTTPS Vercel URL on both phones. iOS Web Push requires adding the PWA to the Home Screen.
+3. Choose opposite languages and pair using the displayed DIMS IDs.
+4. Enable notifications in Settings on both devices.
+5. Background Phone B and send from Phone A. Verify the translated preview and notification click.
+6. Keep B visible and send again; DIMS should show an in-app toast without a duplicate system notification.

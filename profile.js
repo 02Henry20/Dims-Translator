@@ -15,8 +15,8 @@ export function saveProfile(language, translationPreference) {
   return callBackend("updateProfile", { language, translationPreference });
 }
 
-export function pairWithDimsId(dimsId) {
-  return callBackend("pairWithDimsId", { dimsId });
+export function pairWithDimsId(dimsId, language, translationPreference = "") {
+  return callBackend("pairWithDimsId", { dimsId, language, translationPreference });
 }
 
 export function disconnectPairing() {

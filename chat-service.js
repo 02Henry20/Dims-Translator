@@ -50,3 +50,7 @@ export function deleteMessage(roomId, messageId) {
 export function retryTranslation(roomId, messageId) {
   return callBackend("retryTranslation", { roomId, messageId });
 }
+
+export function requestTranslation(roomId, messageId) {
+  return callBackend("translateMessage", { roomId, messageId });
+}

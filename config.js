@@ -1,11 +1,14 @@
 export const firebaseConfig = {
-  apiKey: "AIzaSyCJHwDxf-IZYu08gUkMk5HIns1jHKrLA3w",
-  authDomain: "weight-track-app-e0e2c.firebaseapp.com",
-  projectId: "weight-track-app-e0e2c",
-  storageBucket: "weight-track-app-e0e2c.firebasestorage.app",
-  messagingSenderId: "511648794081",
-  appId: "1:511648794081:web:76f53d64259bbef23cbea0"
+  projectId: "hatchdev-bb700",
+  appId: "1:702706919193:web:bc860b5a20aef9773a4788",
+  storageBucket: "hatchdev-bb700.firebasestorage.app",
+  apiKey: "AIzaSyDejSKtuapNSIyc5aKeS7oAdZSjdGP25uk",
+  authDomain: "hatchdev-bb700.firebaseapp.com",
+  messagingSenderId: "702706919193",
+  projectNumber: "702706919193",
+  version: "2",
 };
 
 // Firebase Console → Project settings → Cloud Messaging → Web Push certificates.
-export const vapidPublicKey = "REPLACE_WITH_FIREBASE_WEB_PUSH_VAPID_PUBLIC_KEY";
+export const vapidPublicKey =
+  "BA3ID-YyPIZ8gmyCD6sk_2TannoMPPpQXvCYaXFMAkV-wPdUl6AnnSfQX8n8BzleryAMv03FzEX45Qc4J4jyUT8";

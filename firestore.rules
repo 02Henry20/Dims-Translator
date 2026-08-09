@@ -31,11 +31,11 @@ service cloud.firestore {
     }
     function validReply(roomId) {
       let reply = request.resource.data.replyTo;
-      let original = reply == null
-        ? null
-        : get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(reply.id)).data;
-      return reply == null || (
-        reply is map
+      return reply == null || validReplyMap(roomId, reply);
+    }
+    function validReplyMap(roomId, reply) {
+      let original = get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(reply.id)).data;
+      return reply is map
         && reply.keys().hasOnly(['id', 'senderUid', 'senderLanguage', 'enText', 'koText'])
         && reply.id is string
         && exists(/databases/$(database)/documents/rooms/$(roomId)/messages/$(reply.id))
@@ -43,8 +43,7 @@ service cloud.firestore {
         && original.senderLanguage == reply.senderLanguage
         && reply.enText is string && reply.koText is string
         && reply.enText == (original.senderLanguage == 'en' ? original.sourceText : original.translatedText)
-        && reply.koText == (original.senderLanguage == 'ko' ? original.sourceText : original.translatedText)
-      );
+        && reply.koText == (original.senderLanguage == 'ko' ? original.sourceText : original.translatedText);
     }
 
     match /users/{uid} {

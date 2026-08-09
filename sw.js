@@ -1,12 +1,12 @@
 importScripts("https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging-compat.js");
 
-const CACHE_NAME = "dims-shell-v5";
+const CACHE_NAME = "dims-shell-v9";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20260809-1",
-  "./app.js?v=20260809-1",
+  "./styles.css?v=20260809-2",
+  "./app.js?v=20260809-5",
   "./config.js",
   "./firebase-client.js",
   "./profile.js",
@@ -20,12 +20,12 @@ const STATIC_ASSETS = [
 ];
 
 firebase.initializeApp({
-  apiKey: "AIzaSyCJHwDxf-IZYu08gUkMk5HIns1jHKrLA3w",
-  authDomain: "weight-track-app-e0e2c.firebaseapp.com",
-  projectId: "weight-track-app-e0e2c",
-  storageBucket: "weight-track-app-e0e2c.firebasestorage.app",
-  messagingSenderId: "511648794081",
-  appId: "1:511648794081:web:76f53d64259bbef23cbea0"
+  apiKey: "AIzaSyDejSKtuapNSIyc5aKeS7oAdZSjdGP25uk",
+  authDomain: "hatchdev-bb700.firebaseapp.com",
+  projectId: "hatchdev-bb700",
+  storageBucket: "hatchdev-bb700.firebasestorage.app",
+  messagingSenderId: "702706919193",
+  appId: "1:702706919193:web:bc860b5a20aef9773a4788"
 });
 
 async function handleBackgroundMessage(payload) {
