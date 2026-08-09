@@ -12,7 +12,7 @@
     "check": "npm test && node --check app.js && node --check api/profile.js && node --check api/pairing.js && node --check api/messages.js && node --check api/notifications.js && npm run build"
   },
   "dependencies": {
-    "firebase-admin": "^14.2.0",
+    "firebase-admin": "^13.6.0",
     "openai": "^5.12.2"
   },
   "devDependencies": {

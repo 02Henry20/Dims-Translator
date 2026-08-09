@@ -11,4 +11,4 @@ export const firebaseConfig = {
 
 // Firebase Console → Project settings → Cloud Messaging → Web Push certificates.
 export const vapidPublicKey =
-  "BA3ID-YyPIZ8gmyCD6sk_2TannoMPPpQXvCYaXFMAkV-wPdUl6AnnSfQX8n8BzleryAMv03FzEX45Qc4J4jyUT8";
+  "BCLXjT7VrO6WzCyMmshTmV39w1wb066OupLP68C8XFBUwa98NN-8Rq5rwJdC5pmECFd21wcQbD2rqqqbQwK2qoQ";
