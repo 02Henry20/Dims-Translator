@@ -2,9 +2,74 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /dimsUsers/{userId}/messages/{messageId} {
-      allow read, create, update, delete: if request.auth != null
-                                          && request.auth.uid == userId;
+    function signedIn() { return request.auth != null; }
+    function ownUser(uid) { return signedIn() && request.auth.uid == uid; }
+    function roomData(roomId) { return get(/databases/$(database)/documents/rooms/$(roomId)).data; }
+    function activeParticipant(roomId) {
+      return signedIn()
+        && roomData(roomId).active == true
+        && request.auth.uid in roomData(roomId).participants;
+    }
+    function exactMessageCreate(roomId) {
+      return request.resource.data.keys().hasOnly([
+          'senderUid', 'senderLanguage', 'targetLanguage', 'sourceText', 'translatedText',
+          'translationStatus', 'replyTo', 'clientCreatedAt', 'createdAt', 'updatedAt', 'retryCount'
+        ])
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.senderLanguage == roomData(roomId).languages[request.auth.uid]
+        && request.resource.data.targetLanguage != request.resource.data.senderLanguage
+        && request.resource.data.targetLanguage in ['en', 'ko']
+        && request.resource.data.sourceText is string
+        && request.resource.data.sourceText.size() > 0
+        && request.resource.data.sourceText.size() <= 4000
+        && request.resource.data.translatedText == ''
+        && request.resource.data.translationStatus == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.retryCount == 0
+        && validReply(roomId);
+    }
+    function validReply(roomId) {
+      let reply = request.resource.data.replyTo;
+      let original = reply == null
+        ? null
+        : get(/databases/$(database)/documents/rooms/$(roomId)/messages/$(reply.id)).data;
+      return reply == null || (
+        reply is map
+        && reply.keys().hasOnly(['id', 'senderUid', 'senderLanguage', 'enText', 'koText'])
+        && reply.id is string
+        && exists(/databases/$(database)/documents/rooms/$(roomId)/messages/$(reply.id))
+        && original.senderUid == reply.senderUid
+        && original.senderLanguage == reply.senderLanguage
+        && reply.enText is string && reply.koText is string
+        && reply.enText == (original.senderLanguage == 'en' ? original.sourceText : original.translatedText)
+        && reply.koText == (original.senderLanguage == 'ko' ? original.sourceText : original.translatedText)
+      );
+    }
+
+    match /users/{uid} {
+      allow read: if ownUser(uid);
+      allow create, update, delete: if false;
+
+      match /devices/{deviceId} {
+        allow read, write: if false;
+      }
+    }
+
+    match /publicIds/{dimsId} {
+      allow read, write: if false;
+    }
+
+    match /rooms/{roomId} {
+      allow read: if activeParticipant(roomId);
+      allow create, update, delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if activeParticipant(roomId);
+        allow create: if activeParticipant(roomId) && exactMessageCreate(roomId);
+        allow update: if false;
+        allow delete: if activeParticipant(roomId) && resource.data.senderUid == request.auth.uid;
+      }
     }
   }
 }

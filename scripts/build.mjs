@@ -8,11 +8,15 @@ const files = [
   "index.html",
   "styles.css",
   "app.js",
+  "config.js",
+  "firebase-client.js",
+  "profile.js",
+  "chat-service.js",
+  "notifications.js",
   "translation-core.js",
   "manifest.webmanifest",
   "sw.js",
-  "assets",
-  "server"
+  "assets"
 ];
 
 await rm(output, { recursive: true, force: true });

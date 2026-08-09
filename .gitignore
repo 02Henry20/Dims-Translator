@@ -1,8 +1,8 @@
 dist/
-graphify-out/
-.ai-tooling/
-.serena/
-*.log
-*.tar.gz
-.DS_Store
-Thumbs.db
+node_modules/
+functions/node_modules/
+functions/.env*
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/

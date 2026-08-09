@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f4efe6" />
   <meta name="description" content="A private Korean and English conversation." />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.openai.com https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com; img-src 'self' data:; style-src 'self'; script-src 'self' https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net wss://*.firebaseio.com; img-src 'self' data:; style-src 'self'; script-src 'self' https://www.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self'" />
   <meta property="og:title" content="DIMS — Korean ↔ English" />
   <meta property="og:description" content="One conversation. Two languages." />
   <meta property="og:type" content="website" />
@@ -16,7 +16,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
-  <link rel="stylesheet" href="styles.css?v=20260808-4" />
+  <link rel="stylesheet" href="styles.css?v=20260809-1" />
 </head>
 <body>
   <div class="app" id="app">
@@ -35,7 +35,26 @@
       <section class="connection-gate" id="connectionGate">
         <span class="gate-mark" aria-hidden="true">EN · 한</span>
         <h1>One conversation.<br />Two languages.</h1>
-        <button id="openConnectionButton" type="button">Connect in settings</button>
+        <div class="identity-card">
+          <small>Your DIMS ID</small>
+          <div class="dims-id-row">
+            <strong id="ownDimsId">Creating…</strong>
+            <button id="copyDimsIdButton" type="button">Copy</button>
+          </div>
+        </div>
+        <form id="pairingForm" class="pairing-form">
+          <fieldset>
+            <legend>I speak</legend>
+            <div class="side-picker compact" role="radiogroup" aria-label="Your language">
+              <label><input type="radio" name="onboardingLanguage" value="en" /><span><b>English</b></span></label>
+              <label><input type="radio" name="onboardingLanguage" value="ko" /><span><b lang="ko">한국어</b></span></label>
+            </div>
+          </fieldset>
+          <label for="partnerDimsId">Connect with someone</label>
+          <input id="partnerDimsId" type="text" maxlength="11" autocomplete="off" autocapitalize="characters" placeholder="DIMS-7K4P9Q" />
+          <button id="connectButton" type="submit">Connect</button>
+          <p class="form-message" id="pairingMessage" aria-live="polite"></p>
+        </form>
       </section>
       <section class="empty-chat" id="emptyChat" hidden>
         <p>Start the conversation</p>
@@ -70,76 +89,55 @@
     </header>
 
     <section class="settings-section">
-      <h3>Your side</h3>
+      <div class="section-heading">
+        <div><h3>Your DIMS ID</h3><p>Share this only with the person you want to connect with.</p></div>
+        <button class="quiet-button" id="settingsCopyIdButton" type="button">Copy</button>
+      </div>
+      <strong class="settings-dims-id" id="settingsDimsId">Creating…</strong>
+    </section>
+
+    <section class="settings-section">
+      <h3>Your language</h3>
       <div class="side-picker" role="radiogroup" aria-label="Your language side">
         <label>
-          <input type="radio" name="side" value="en" />
+          <input type="radio" name="settingsLanguage" value="en" />
           <span><b>English</b><small>I write and read English</small></span>
         </label>
         <label>
-          <input type="radio" name="side" value="ko" />
+          <input type="radio" name="settingsLanguage" value="ko" />
           <span><b lang="ko">한국어</b><small lang="ko">한국어로 쓰고 읽기</small></span>
         </label>
-      </div>
-    </section>
-
-    <section class="settings-section account-section">
-      <div class="section-heading">
-        <div>
-          <h3>Shared account</h3>
-          <p>Use the same Firebase login on both phones.</p>
-        </div>
-        <span class="account-state" id="accountState">OFFLINE</span>
-      </div>
-
-      <form id="loginForm" class="login-form">
-        <label for="emailInput">Email</label>
-        <input id="emailInput" type="email" autocomplete="username" required placeholder="you@example.com" />
-        <label for="passwordInput">Password</label>
-        <input id="passwordInput" type="password" autocomplete="current-password" required placeholder="Password" />
-        <button id="loginButton" type="submit">Sign in</button>
-        <p class="form-message" id="loginMessage" aria-live="polite"></p>
-      </form>
-
-      <div class="signed-in-row" id="signedInRow" hidden>
-        <span id="signedInEmail"></span>
-        <button id="signOutButton" type="button">Sign out</button>
       </div>
     </section>
 
     <section class="settings-section">
       <div class="section-heading">
         <div>
-          <h3>OpenAI</h3>
-          <p>Saved only on this phone.</p>
+          <h3>Translation style</h3>
+          <p>How translations into your language should sound.</p>
         </div>
-        <span class="account-state local-state">LOCAL</span>
       </div>
-      <label for="apiKeyInput">API key</label>
-      <div class="password-field">
-        <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" />
-        <button id="toggleKeyButton" type="button" aria-label="Show API key">Show</button>
+      <label class="sr-only" for="translationPreference">Translation style preference</label>
+      <textarea id="translationPreference" rows="3" maxlength="600" placeholder="e.g. Keep it warm, casual, and natural."></textarea>
+    </section>
+
+    <section class="settings-section">
+      <div class="section-heading">
+        <div>
+          <h3>Notifications</h3>
+          <p>Get a translated preview when a new message arrives.</p>
+        </div>
       </div>
-      <label for="modelSelect">Model</label>
-      <select id="modelSelect">
-        <option value="gpt-5.6-terra">GPT-5.6 Terra</option>
-        <option value="gpt-5.6-luna">GPT-5.6 Luna</option>
-        <option value="gpt-5.6-sol">GPT-5.6 Sol</option>
-        <option value="gpt-5-mini">GPT-5 mini</option>
-        <option value="gpt-5.4-mini">GPT-5.4 mini</option>
-        <option value="gpt-5.4-nano">GPT-5.4 nano</option>
-      </select>
-      <label for="englishInstructions">English side instruction</label>
-      <textarea id="englishInstructions" rows="2" maxlength="600" placeholder="e.g. Keep it very warm and polite."></textarea>
-      <label for="koreanInstructions">한국어 측 추가 지침</label>
-      <textarea id="koreanInstructions" rows="2" maxlength="600" lang="ko" placeholder="예: 아주 다정하고 공손하게 번역해 주세요."></textarea>
+      <button class="secondary-button" id="enableNotificationsButton" type="button">Enable notifications</button>
+      <p class="form-message" id="notificationMessage" aria-live="polite"></p>
     </section>
 
     <button class="save-settings-button" id="saveSettingsButton" type="button">Save settings</button>
+    <button class="danger-button" id="disconnectButton" type="button" hidden>Disconnect pairing</button>
     <button class="install-button" id="installButton" type="button" hidden>Install DIMS</button>
   </section>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script type="module" src="app.js?v=20260808-4"></script>
+  <script type="module" src="app.js?v=20260809-1"></script>
 </body>
 </html>

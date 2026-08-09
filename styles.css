@@ -366,12 +366,23 @@ select:focus-visible,
   text-align: center;
 }
 
-.connection-gate h2,
+.connection-gate {
+  overflow-y: auto;
+  place-content: start center;
+  padding-top: max(28px, 6vh);
+  padding-bottom: 40px;
+}
+
+.connection-gate h1,
 .empty-chat h2 {
   margin: 15px 0 5px;
   font-family: Georgia, "Noto Serif KR", serif;
   font-size: 1.45rem;
   font-weight: 500;
+}
+
+.connection-gate h1 {
+  margin: 15px 0 16px;
 }
 
 .connection-gate p,
@@ -392,6 +403,95 @@ select:focus-visible,
   background: var(--teal);
   font-weight: 700;
   cursor: pointer;
+}
+
+.identity-card {
+  width: min(330px, 100%);
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 253, 248, 0.8);
+  text-align: left;
+}
+
+.identity-card small {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.dims-id-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 5px;
+}
+
+.dims-id-row strong,
+.settings-dims-id {
+  color: var(--teal-dark);
+  font-size: 1.08rem;
+  letter-spacing: 0.08em;
+}
+
+.connection-gate .dims-id-row button,
+.quiet-button {
+  min-height: 32px;
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--teal);
+  background: var(--teal-soft);
+  font-size: 0.7rem;
+}
+
+.pairing-form {
+  width: min(330px, 100%);
+  margin-top: 12px;
+  text-align: left;
+}
+
+.pairing-form fieldset {
+  padding: 0;
+  border: 0;
+}
+
+.pairing-form legend,
+.pairing-form > label {
+  display: block;
+  margin: 10px 0 6px;
+  color: #53615c;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.pairing-form > input {
+  width: 100%;
+  min-height: 45px;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--ink);
+  background: #fff;
+  font: inherit;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.connection-gate .pairing-form > button {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.side-picker.compact {
+  margin-top: 0;
+}
+
+.side-picker.compact span {
+  min-height: 48px;
+  padding: 10px 12px;
 }
 
 .gate-mark {
@@ -706,6 +806,54 @@ select:focus-visible,
   min-height: 68px;
   resize: vertical;
   line-height: 1.4;
+}
+
+.settings-dims-id {
+  display: block;
+  margin-top: 10px;
+}
+
+.secondary-button,
+.danger-button {
+  width: 100%;
+  min-height: 43px;
+  margin-top: 11px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.secondary-button {
+  color: var(--teal);
+  background: var(--teal-soft);
+}
+
+.danger-button {
+  color: #70413b;
+  background: #f5e7e4;
+}
+
+button:disabled,
+.side-picker input:disabled + span {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.translation-retry {
+  display: block;
+  margin: 5px 0 1px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font-size: 0.68rem;
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  opacity: 0.72;
 }
 
 .login-form button,
