@@ -1019,7 +1019,7 @@ select:focus-visible,
   transition: gap var(--motion-standard) var(--ease-move);
 }
 
-.composer-tool { display: grid; width: 34px; height: 45px; flex: 0 0 34px; padding: 0; place-items: center; border: 0; color: var(--teal); background: transparent; font-size: 1.65rem; cursor: pointer; overflow: hidden; transition: width var(--motion-standard) var(--ease-move), flex-basis var(--motion-standard) var(--ease-move), opacity var(--motion-fast) var(--ease-out), transform var(--motion-standard) var(--ease-move), color var(--motion-fast) var(--ease-out); }
+.composer-tool { display: grid; width: 34px; height: 45px; flex: 0 0 34px; padding: 0; place-items: center; border: 0; color: var(--teal); background: transparent; font-size: 1.65rem; cursor: pointer; overflow: hidden; will-change: width, flex-basis, opacity, transform; transition: width 220ms var(--ease-move), flex-basis 220ms var(--ease-move), opacity 220ms var(--ease-out), transform 220ms var(--ease-move), color var(--motion-fast) var(--ease-out); }
 .emoji-button { width: 30px; flex-basis: 30px; font-size: 1.45rem; }
 .voice-button { color: var(--teal); }
 .voice-button svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -1029,7 +1029,8 @@ select:focus-visible,
 .emoji-keyboard.visible { height: min(34dvh, 292px); margin: 7px -9px calc(-1 * max(8px, env(safe-area-inset-bottom))); padding: 8px 9px max(8px, env(safe-area-inset-bottom)); border-color: var(--line); opacity: 1; transform: translateY(0); }
 .emoji-search-row { display: flex; height: 38px; align-items: center; gap: 7px; padding: 0 11px; border: 1px solid rgba(23,35,33,.08); border-radius: 12px; color: var(--muted); background: rgba(255,253,248,.9); }
 .emoji-search-row input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 16px; }
-.emoji-categories { display: flex; height: 40px; align-items: center; justify-content: space-between; gap: 2px; border-bottom: 1px solid rgba(23,35,33,.08); }
+.emoji-categories { display: flex; height: 40px; align-items: center; justify-content: flex-start; gap: 2px; overflow-x: auto; border-bottom: 1px solid rgba(23,35,33,.08); scrollbar-width: none; }
+.emoji-categories::-webkit-scrollbar { display: none; }
 .emoji-categories button { position: relative; display: grid; width: 36px; height: 38px; padding: 0; place-items: center; border: 0; color: #75827d; background: transparent; font-size: 1rem; cursor: pointer; }
 .emoji-categories button.active { color: var(--teal); }
 .emoji-categories button.active::after { position: absolute; right: 5px; bottom: 0; left: 5px; height: 2px; border-radius: 99px; background: var(--teal); content: ""; }
@@ -1037,6 +1038,9 @@ select:focus-visible,
 .emoji-grid button { display: grid; width: 100%; aspect-ratio: 1; padding: 0; place-items: center; border: 0; border-radius: 9px; background: transparent; font-size: clamp(1.4rem, 6.4vw, 1.75rem); cursor: pointer; }
 .emoji-keyboard.visible .emoji-grid { animation: emoji-grid-in 180ms var(--ease-out) both; }
 .emoji-grid button:active { background: rgba(30,97,87,.11); transform: scale(.9); }
+.emoji-grid.korean-expressions { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; align-content: start; padding: 9px 1px 14px; }
+.emoji-grid button.korean-expression { min-height: 43px; aspect-ratio: auto; padding: 7px 8px; justify-content: start; border: 1px solid rgba(30,97,87,.1); border-radius: 12px; color: var(--ink); background: rgba(255,253,248,.72); font-family: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif; font-size: clamp(.79rem, 3.7vw, .94rem); font-weight: 650; line-height: 1.2; text-align: left; word-break: break-word; }
+.emoji-grid button.korean-expression:active { color: var(--teal-dark); background: var(--teal-soft); transform: scale(.97); }
 .emoji-empty { grid-column: 1 / -1; margin: 42px 0; color: var(--muted); text-align: center; }
 .pending-upload-bubble { position: relative; min-height: 72px; overflow: hidden; opacity: .94; }
 .pending-media-preview { display: block; width: 100%; max-height: min(48vh,390px); border-radius: 12px; object-fit: cover; }
@@ -1104,7 +1108,7 @@ select:focus-visible,
 .audio-icon { color: #27625a; background: #dceee8; }
 .file-icon { color: #315d92; background: #dfeaf6; }
 #attachmentBackdrop { z-index: 15; background: transparent; }
-@media (max-width: 390px) { .composer { gap: 3px; } .emoji-grid { grid-template-columns: repeat(7,minmax(0,1fr)); } .attachment-options { gap: 3px; } }
+@media (max-width: 390px) { .composer { gap: 3px; } .emoji-grid { grid-template-columns: repeat(7,minmax(0,1fr)); } .emoji-grid.korean-expressions { grid-template-columns: repeat(2,minmax(0,1fr)); } .attachment-options { gap: 3px; } }
 
 .composer textarea {
   width: 100%;
@@ -1120,7 +1124,8 @@ select:focus-visible,
   line-height: 1.4;
   box-shadow: 0 1px 2px rgba(24, 37, 33, 0.07);
   scrollbar-width: none;
-  transition: height 160ms var(--ease-move), border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
+  will-change: height;
+  transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
 
 .composer textarea:focus { border-color: rgba(30,97,87,.34); box-shadow: 0 2px 8px rgba(24,37,33,.09); }

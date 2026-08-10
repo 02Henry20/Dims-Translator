@@ -4,42 +4,50 @@ import {
   isSupported,
   onMessage
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging.js";
-import {
-  deleteInstallations,
-  getInstallations,
-  getToken as getInstallationToken
-} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-installations.js";
 import { firebaseApp, callBackend } from "./firebase-client.js";
 import { vapidPublicKey } from "./config.js";
 
 let foregroundUnsubscribe = null;
 
-async function refreshInstallationCredential() {
-  const installations = getInstallations(firebaseApp);
-  try {
-    await getInstallationToken(installations, true);
-  } catch {
-    await deleteInstallations(installations).catch(() => {});
-    await getInstallationToken(installations, true);
-  }
-}
-
 export async function notificationCapability() {
-  return "Notification" in window && "serviceWorker" in navigator && await isSupported();
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) return false;
+  try { return await isSupported(); }
+  catch { return false; }
 }
 
-export async function enableNotifications(onForegroundMessage) {
-  if (!await notificationCapability()) throw new Error("Notifications are not supported on this device.");
-  if (vapidPublicKey.startsWith("REPLACE_")) throw new Error("Web Push has not been configured yet.");
-  const permission = await Notification.requestPermission();
-  if (permission !== "granted") throw new Error("Notification permission was not granted.");
+function attachForegroundListener(messaging, onForegroundMessage) {
+  foregroundUnsubscribe?.();
+  foregroundUnsubscribe = onMessage(messaging, payload => onForegroundMessage?.(payload.data || {}));
+}
+
+async function registerCurrentDevice(onForegroundMessage) {
   const registration = await navigator.serviceWorker.ready;
-  await refreshInstallationCredential();
+  if (!registration?.active) throw new Error("Notifications are still starting. Please try again.");
   const messaging = getMessaging(firebaseApp);
   const token = await getToken(messaging, { vapidKey: vapidPublicKey, serviceWorkerRegistration: registration });
   if (!token) throw new Error("This device did not return a notification token.");
   await callBackend("registerPushToken", { token });
-  foregroundUnsubscribe?.();
-  foregroundUnsubscribe = onMessage(messaging, payload => onForegroundMessage?.(payload.data || {}));
-  return true;
+  attachForegroundListener(messaging, onForegroundMessage);
+  return { permission: "granted", ready: true };
+}
+
+function assertConfigured() {
+  if (vapidPublicKey.startsWith("REPLACE_")) throw new Error("Web Push has not been configured yet.");
+}
+
+export async function restoreNotifications(onForegroundMessage) {
+  if (!await notificationCapability()) return { permission: "unsupported", ready: false };
+  if (Notification.permission !== "granted") return { permission: Notification.permission, ready: false };
+  assertConfigured();
+  return registerCurrentDevice(onForegroundMessage);
+}
+
+export async function enableNotifications(onForegroundMessage) {
+  if (!await notificationCapability()) throw new Error("Notifications are not supported on this device.");
+  assertConfigured();
+  const permission = Notification.permission === "granted"
+    ? "granted"
+    : await Notification.requestPermission();
+  if (permission !== "granted") throw new Error("Notification permission was not granted.");
+  return registerCurrentDevice(onForegroundMessage);
 }

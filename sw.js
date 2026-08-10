@@ -1,12 +1,12 @@
 importScripts("https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging-compat.js");
 
-const CACHE_NAME = "dims-shell-v27";
+const CACHE_NAME = "dims-shell-v30";
 const STATIC_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=20260810-11",
-  "./app.js?v=20260810-15",
+  "./styles.css?v=20260810-12",
+  "./app.js?v=20260810-18",
   "./media-upload.js",
   "./config.js",
   "./firebase-client.js",

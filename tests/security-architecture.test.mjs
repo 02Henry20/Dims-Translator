@@ -71,6 +71,9 @@ test("media stays private, room-scoped, and voice processing remains server-side
   assert.match(app, /message\.type === "voice" && message\.transcriptionStatus !== "complete"\) continue/);
   assert.match(page, /class="emoji-keyboard"/);
   assert.match(app, /EMOJI_CATEGORIES/);
+  assert.match(app, /korean: \{ icon: "ㅎ", label: "한국식 표현"/);
+  assert.match(app, /items\.emojis\.some\(emoji => emoji\.toLowerCase\(\)\.includes\(normalized\)\)/);
+  assert.match(styles, /\.emoji-grid\.korean-expressions/);
   assert.match(styles, /\.pending-upload-progress \{ position: relative;/);
   assert.match(styles, /--motion-standard: 220ms/);
   assert.match(styles, /\.reply-composer\.visible/);
@@ -78,6 +81,8 @@ test("media stays private, room-scoped, and voice processing remains server-side
   assert.match(styles, /@keyframes message-in/);
   assert.match(app, /function revealMotionElement\(element\)/);
   assert.match(app, /seenMessageIds: new Set\(\)/);
+  assert.match(app, /composerResizeAnimation = elements\.messageInput\.animate/);
+  assert.match(app, /composerVoiceAnimation = elements\.recordVoiceButton\.animate/);
   assert.match(styles, /#attachmentBackdrop \{ z-index: 15; background: transparent; \}/);
   assert.match(styles, /\.attachment-sheet \{ position: fixed; z-index: 16/);
   assert.match(page, /connect-src 'self' https:\/\/vercel\.com/);
@@ -114,6 +119,21 @@ test("page and service worker use the same Firebase project", async () => {
   const projectId = config.match(/projectId:\s*"([^"]+)"/)?.[1];
   assert.ok(projectId);
   assert.match(worker, new RegExp(`projectId:\\s*"${projectId}"`));
+});
+
+test("push registration preserves the Firebase installation and repairs its visible state", async () => {
+  const [notifications, app] = await Promise.all([
+    readFile(new URL("notifications.js", root), "utf8"),
+    readFile(new URL("app.js", root), "utf8")
+  ]);
+  assert.doesNotMatch(notifications, /deleteInstallations|getInstallationToken|getInstallations/);
+  assert.match(notifications, /export async function restoreNotifications/);
+  assert.match(notifications, /serviceWorkerRegistration: registration/);
+  assert.match(notifications, /Notification\.permission === "granted"/);
+  assert.match(app, /function syncNotifications/);
+  assert.match(app, /Repair notifications/);
+  assert.match(app, /FCM Registration API/);
+  assert.match(app, /controllerchange/);
 });
 
 test("startup splash is animated, accessible, and dismissed by application readiness", async () => {

@@ -17,7 +17,7 @@ import {
   watchMessages
 } from "./chat-service.js";
 import { disconnectPairing, ensureProfile, pairWithDimsId, saveProfile, watchProfile } from "./profile.js";
-import { enableNotifications, notificationCapability } from "./notifications.js";
+import { enableNotifications, notificationCapability, restoreNotifications } from "./notifications.js";
 import {
   canRetryTranslation,
   isMessageRead,
@@ -97,11 +97,20 @@ const state = {
   audioPlayback: new Map(),
   emojiCategory: "smileys",
   outgoingMedia: null,
-  seenMessageIds: new Set()
+  seenMessageIds: new Set(),
+  composerHasText: false,
+  composerResizeAnimation: null,
+  composerVoiceAnimation: null,
+  notificationsReady: false,
+  notificationSyncing: false
 };
 
 const EMOJI_CATEGORIES = {
   recent: { icon: "◷", label: "Recent", emojis: [] },
+  korean: { icon: "ㅎ", label: "한국식 표현", emojis: [
+    "ㅋㅋㅋ", "ㅋㅋㅋㅋㅋㅋ", "ㅎㅎ", "ㅎㅎㅎ", "ㅠㅠ", "ㅜㅜ", "ㅠ_ㅠ", "ㅇㅇ", "ㄹㅇ", "ㄴㄴ", "헐", "헉", "대박", "아이고", "감사합니다 🙇", "잘자요 🌙",
+    "(˶ᵔ ᵕ ᵔ˶)", "ദ്ദി˶˃ ᵕ ˂˶)", "ᕕ( ᐛ )ᕗ", "ᐠ( ᐛ )ᐟ", "(๑˃̵ᴗ˂̵)و", "(╥﹏╥)", "(｡•́︿•̀｡)", "ʕ•ᴥ•ʔ", "ᕙ( •̀ ᗜ •́ )ᕗ", "(˵ •̀ ᴗ - ˵ ) ✧", "(づ｡◕‿‿◕｡)づ", "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧", "( ˶ˆᗜˆ˵ )", "(｡•̀ᴗ-)✧"
+  ] },
   smileys: { icon: "☺", label: "Smileys", emojis: ["😀","😃","😄","😁","😆","😅","😂","🤣","😊","😇","🙂","🙃","😉","😌","😍","🥰","😘","😗","😙","😚","😋","😛","😝","😜","🤪","🤨","🧐","🤓","😎","🥳","😏","😒","😞","😔","😟","😕","🙁","☹️","😣","😖","😫","😩","🥺","😢","😭","😤","😠","😡","🤬","🤯","😳","🥵","🥶","😱","😨","😰","😥","🤗","🤔","🫣","🤭","🫢","🫡","🤫","🫠","😶","😐","😑","😬","🙄","😯","😦","😧","😮","😲","🥱","😴","🤤","😪","😵","🤐","🤢","🤮","🤧","😷","🤒","🤕"] },
   people: { icon: "☝", label: "People", emojis: ["👋","🤚","🖐️","✋","🖖","👌","🤌","🤏","✌️","🤞","🫰","🤟","🤘","🤙","👈","👉","👆","👇","☝️","👍","👎","✊","👊","🤛","🤜","👏","🙌","🫶","👐","🤲","🤝","🙏","✍️","💅","🤳","💪","🦾","🦵","🦶","👂","👃","🧠","🫀","🫁","🦷","👀","👁️","👅","👄","🫦","👶","🧒","👦","👧","🧑","👱","👨","🧔","👩","🧓","👴","👵"] },
   animals: { icon: "♞", label: "Animals", emojis: ["🐶","🐱","🐭","🐹","🐰","🦊","🐻","🐼","🐻‍❄️","🐨","🐯","🦁","🐮","🐷","🐸","🐵","🙈","🙉","🙊","🐒","🐔","🐧","🐦","🐤","🦆","🦅","🦉","🦇","🐺","🐗","🐴","🦄","🐝","🪱","🐛","🦋","🐌","🐞","🐜","🪰","🪲","🪳","🕷️","🦂","🐢","🐍","🦎","🐙","🦑","🦐","🦞","🦀","🐠","🐟","🐡","🐬","🐳","🦈","🐊","🐅","🐆","🦓","🦍","🦧","🐘","🦛","🦏","🐪","🦒","🦘","🦬","🐃","🐑","🦙","🐐","🦌","🐕","🐈","🪶"] },
@@ -290,15 +299,33 @@ function updateComposer() {
     button.disabled = !state.profile?.roomId || state.mediaUploadActive;
   }
   const hasText = Boolean(elements.messageInput.value.trim() || state.editingMessage);
+  const composerStateChanged = hasText !== state.composerHasText;
   elements.composerForm.classList.toggle("has-text", hasText);
   elements.recordVoiceButton.setAttribute("aria-hidden", String(hasText));
   elements.recordVoiceButton.tabIndex = hasText ? -1 : 0;
   const previousHeight = elements.messageInput.getBoundingClientRect().height;
+  state.composerResizeAnimation?.cancel();
   elements.messageInput.style.height = "auto";
   const nextHeight = Math.min(elements.messageInput.scrollHeight, 128);
-  elements.messageInput.style.height = `${previousHeight || nextHeight}px`;
-  elements.messageInput.getBoundingClientRect();
   elements.messageInput.style.height = `${nextHeight}px`;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reducedMotion && Math.abs(previousHeight - nextHeight) > 1) {
+    state.composerResizeAnimation = elements.messageInput.animate([
+      { height: `${previousHeight}px` },
+      { height: `${nextHeight}px` }
+    ], { duration: 190, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+  }
+  if (composerStateChanged && !reducedMotion) {
+    state.composerVoiceAnimation?.cancel();
+    state.composerVoiceAnimation = elements.recordVoiceButton.animate(hasText ? [
+      { opacity: 1, transform: "translateX(0) scale(1)" },
+      { opacity: 0, transform: "translateX(10px) scale(.7)" }
+    ] : [
+      { opacity: 0, transform: "translateX(10px) scale(.7)" },
+      { opacity: 1, transform: "translateX(0) scale(1)" }
+    ], { duration: 220, easing: "cubic-bezier(0, 0, 0.2, 1)" });
+  }
+  state.composerHasText = hasText;
 }
 
 function formatBytes(bytes) {
@@ -1338,7 +1365,7 @@ function emojiSearchResults(query) {
   if (!normalized) return EMOJI_CATEGORIES[state.emojiCategory]?.emojis || [];
   const results = [];
   for (const [key, items] of Object.entries(EMOJI_CATEGORIES)) {
-    if (key.includes(normalized) || items.label.toLowerCase().includes(normalized)) results.push(...items.emojis);
+    if (key.includes(normalized) || items.label.toLowerCase().includes(normalized) || items.emojis.some(emoji => emoji.toLowerCase().includes(normalized))) results.push(...items.emojis);
   }
   for (const [keyword, emojis] of Object.entries(EMOJI_SEARCH)) {
     if (keyword.includes(normalized) || normalized.includes(keyword)) results.push(...emojis);
@@ -1348,6 +1375,7 @@ function emojiSearchResults(query) {
 
 function renderEmojiGrid() {
   const emojis = emojiSearchResults(elements.emojiSearch.value);
+  elements.emojiGrid.classList.toggle("korean-expressions", state.emojiCategory === "korean");
   elements.emojiGrid.replaceChildren();
   if (!emojis.length) {
     const empty = document.createElement("p");
@@ -1360,6 +1388,7 @@ function renderEmojiGrid() {
   for (const emoji of emojis) {
     const button = document.createElement("button");
     button.type = "button";
+    if (state.emojiCategory === "korean") button.className = "korean-expression";
     button.textContent = emoji;
     button.setAttribute("role", "option");
     button.setAttribute("aria-label", `Insert ${emoji}`);
@@ -1511,20 +1540,70 @@ elements.disconnectButton.addEventListener("click", async () => {
   finally { elements.disconnectButton.disabled = false; }
 });
 
-elements.enableNotificationsButton.addEventListener("click", async () => {
-  elements.notificationMessage.textContent = "";
+function handleForegroundNotification(data) {
+  if (document.visibilityState === "visible") showToast(data.body || "New message");
+}
+
+function notificationErrorMessage(error) {
+  const message = String(error?.message || "");
+  if (/token-subscribe-failed|authentication credential|FCM Registration API/i.test(message)) {
+    return "Push setup needs attention. Enable the FCM Registration API for this Firebase project, then tap Repair notifications.";
+  }
+  return friendlyError(error, "Could not register this device for notifications.");
+}
+
+function renderNotificationState({ error } = {}) {
+  const button = elements.enableNotificationsButton;
+  if (!button) return;
+  if (!("Notification" in window) || button.hidden) return;
+  if (Notification.permission === "denied") {
+    state.notificationsReady = false;
+    button.textContent = "Notifications blocked";
+    button.disabled = true;
+    elements.notificationMessage.textContent = "Allow notifications for this site in your browser settings, then reopen DIMS.";
+    return;
+  }
+  if (state.notificationsReady) {
+    button.textContent = "Notifications enabled";
+    button.disabled = false;
+    elements.notificationMessage.textContent = "Notifications are enabled on this device.";
+    return;
+  }
+  button.textContent = error ? "Repair notifications" : "Enable notifications";
+  button.disabled = false;
+  elements.notificationMessage.textContent = error ? notificationErrorMessage(error) : "Enable notifications so new messages reach you when DIMS is closed.";
+}
+
+async function syncNotifications({ requestPermission = false } = {}) {
+  if (state.notificationSyncing) return;
+  if (!await notificationCapability()) {
+    elements.enableNotificationsButton.hidden = true;
+    return;
+  }
+  elements.enableNotificationsButton.hidden = false;
+  if (!requestPermission && Notification.permission !== "granted") {
+    renderNotificationState();
+    return;
+  }
+  state.notificationSyncing = true;
   elements.enableNotificationsButton.disabled = true;
   try {
-    await enableNotifications(data => {
-      if (document.visibilityState === "visible") showToast(data.body || "New message");
-    });
-    elements.notificationMessage.textContent = "Notifications are enabled on this device.";
-    elements.enableNotificationsButton.textContent = "Notifications enabled";
+    const result = requestPermission
+      ? await enableNotifications(handleForegroundNotification)
+      : await restoreNotifications(handleForegroundNotification);
+    state.notificationsReady = result.ready;
+    renderNotificationState();
   } catch (error) {
+    state.notificationsReady = false;
     console.warn("Push registration failed", error?.message);
-    elements.notificationMessage.textContent = friendlyError(error, "Could not enable notifications.");
-  } finally { elements.enableNotificationsButton.disabled = false; }
-});
+    renderNotificationState({ error });
+  } finally {
+    state.notificationSyncing = false;
+    if (!state.notificationsReady && Notification.permission !== "denied") elements.enableNotificationsButton.disabled = false;
+  }
+}
+
+elements.enableNotificationsButton.addEventListener("click", () => syncNotifications({ requestPermission: true }));
 
 elements.settingsButton.addEventListener("click", openSettings);
 elements.closeSettingsButton.addEventListener("click", closeSettings);
@@ -1637,6 +1716,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
     markLatestIncomingRead();
     recoverMessageListenerWhenStale();
+    if (!state.notificationsReady) syncNotifications();
   }
   else sendTypingState(false);
 });
@@ -1648,6 +1728,7 @@ window.addEventListener("beforeunload", () => {
 window.addEventListener("online", () => {
   updateSyncLabel();
   recoverMessageListenerWhenStale();
+  if (!state.notificationsReady) syncNotifications();
   nudgeTranslations();
   for (const message of state.messages.filter(canRetryTranslation)) {
     if (message.type === "voice" && message.transcriptionStatus !== "complete") continue;
@@ -1678,6 +1759,10 @@ async function registerServiceWorker() {
     navigator.serviceWorker.addEventListener("message", event => {
       if (event.data?.type === "DIMS_MESSAGE" && document.visibilityState === "visible") showToast(event.data.body || "New message");
     });
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      state.notificationsReady = false;
+      syncNotifications();
+    });
   } catch (error) { console.warn("Service worker registration failed", error); }
 }
 
@@ -1695,15 +1780,7 @@ async function start() {
       showToast("Could not load your DIMS profile.");
       dismissSplash();
     });
-    if (!await notificationCapability()) {
-      elements.enableNotificationsButton.hidden = true;
-    } else if (Notification.permission === "granted") {
-      enableNotifications(data => {
-        if (document.visibilityState === "visible") showToast(data.body || "New message");
-      }).then(() => {
-        elements.enableNotificationsButton.textContent = "Notifications enabled";
-      }).catch(error => console.warn("Push token refresh failed", error?.message));
-    }
+    syncNotifications();
   } catch (error) {
     console.error("DIMS startup failed", error?.code);
     elements.syncLabel.textContent = "Connection unavailable";
